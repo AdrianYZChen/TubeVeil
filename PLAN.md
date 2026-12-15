@@ -191,7 +191,7 @@ Found or decided while building; the code and tests are the source of truth.
 
 Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
 
-**Status (2026-12-15, branch `v0.2-dev`):** 8.1, 8.2 and 8.3 done; manual check in Chrome pending.
+**Status:** 8.1, 8.2 and 8.3 done and checked in Chrome; released as v0.2.0 (2026-12-16). 8.4 (YouTube screenshot, hover-preview tag) still open.
 
 ### 8.1 Per-surface on/off switches (done)
 

@@ -2,12 +2,12 @@
 
 Hide YouTube recommendations that match your keywords. For each filter you choose whether the video is **covered** (blurred or blocked out, with a hover label showing what matched and an "unhide?" button) or **removed** (it simply doesn't appear).
 
-> Status: v0.1.0, early release. Chrome / Chromium, Manifest V3.
+> Status: v0.2.0, early release. Chrome / Chromium, Manifest V3.
 > Not affiliated with or endorsed by YouTube or Google.
 
 <p>
-  <img src="docs/options.png" alt="TubeVeil options page: filters table with pattern, match-in, mode, cover parts, style and on/off per filter, plus a test box" width="640">
-  <img src="docs/popup.png" alt="TubeVeil popup: on/off switch, 7 covered and 2 removed on this tab, Open options button" width="200">
+  <img src="docs/options.png" alt="TubeVeil options page: switches for Home, Up next, Search results, Subscriptions and Shorts; filters table with pattern, match-in, mode and search setting, cover parts, style and on/off per filter; a test box that can simulate a search" width="640">
+  <img src="docs/popup.png" alt="TubeVeil popup on a search page: on/off switch, 7 covered and 2 removed on this tab, a note that elden ring covers instead of removing, Open options button" width="200">
 </p>
 
 ## Features
@@ -19,9 +19,10 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
   - **Remove**: the card is not shown at all.
 - **Per-filter cover parts** (reveal mode): pick any of *thumbnail*, *title*, *channel* (name + avatar), *meta* (views, date, badges).
 - **Cover style per filter**: blur or a solid colour. Blur strength and the colour are shared settings.
-- **Where it works**: home feed and the watch-page "Up next" sidebar. Search results are a stretch goal.
+- **Where it works**, each with its own switch: the home feed, "Up next" beside a video, search results (including the film/show panel some searches show), the Subscriptions feed and channel pages, and Shorts in those feeds. Any other YouTube page is always filtered.
+- **Search-aware**: on a results page, a filter that matches what you searched for is paused, so searching for a keyword still shows it. A Remove filter that is only related to your search (shares a word with it, or would hide more than half the results) covers those videos instead of removing them. The label and the popup say when this happens. Set a filter to *Search: always* for strict spoiler protection.
 - **Options page** to add, edit, enable/disable and delete filters, with a "test a title" box. Changes apply to open YouTube tabs immediately, no reload needed.
-- **Toolbar popup**: master on/off switch and how many cards are covered or removed on the current tab.
+- **Toolbar popup**: master on/off switch, which page you're on, how many cards are covered or removed there, and which filters the current search pauses.
 - **Covered cards can't be opened by accident**: clicks on the thumbnail and title are blocked (the channel link and ⋮ menu still work), and hover previews don't play.
 - **Private**: no network requests, no analytics. Settings live in `chrome.storage.sync`.
 
@@ -43,6 +44,7 @@ After editing code, click the reload icon on the extension card and refresh YouT
 | Mode | Reveal (cover + unhide on hover) or Remove |
 | Cover | Thumbnail / Title / Channel / Meta — reveal mode only |
 | Style | Blur or Solid — reveal mode only |
+| Search | *auto*: paused when you search for it, covers instead of removing when related to your search. *always*: applied in search like everywhere else |
 | Enabled | Toggle without deleting |
 
 If several filters match one video: **Remove wins**; otherwise the covered parts are the union of all matching filters (a part covered by both a blur and a solid filter is solid), and the hover label lists every matched keyword.
@@ -51,9 +53,10 @@ A pattern is a regex only when it is wrapped in slashes, optionally followed by 
 
 Unhidden videos stay visible until the tab is closed or reloaded.
 
-### Known limitations (v0.1)
+### Known limitations (v0.2)
 
-- Shorts, search results, channel pages and the end-screen video wall are not filtered yet.
+- Not filtered yet: the end-screen video wall, the full-screen Shorts player, notifications, and some search blocks (playlist and Mix results, film results, "Searches related to").
+- Shorts cards have no channel name, so channel-only filters don't match Shorts.
 - Matching uses the title and channel name only (not descriptions).
 - Plain-text matching is substring matching: `cat` also matches "category".
 - Open YouTube tabs need a refresh after the extension is installed or reloaded.
@@ -100,7 +103,7 @@ YouTube changes its markup often. Every selector is in `extension/src/selectors.
 
 ## Roadmap
 
-Next (v0.2): search results (filters that match your search are paused on that page), separate on/off switches for Home, Up next and Search, and Shorts on the home page. See `PLAN.md` for details.
+v0.2 added per-page switches, Shorts, and search results. Ideas for later (end screens, notifications, more search blocks, whole-word matching, Firefox) are in the backlog in `PLAN.md`.
 
 ## Contributing
 
