@@ -6,6 +6,10 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
 > Not affiliated with or endorsed by YouTube or Google.
 
 <p>
+  <img src="docs/youtube.png" alt="TubeVeil on a YouTube search for avengers: some results blurred, one covered with a solid block showing the hover label 'Matched doomsday, trailer · Unhide?', and an uncovered result below" width="640">
+</p>
+
+<p>
   <img src="docs/options.png" alt="TubeVeil options page: switches for Home, Up next, Search results, Subscriptions and Shorts; filters table with pattern, match-in, mode and search setting, cover parts, style and on/off per filter; a test box that can simulate a search" width="640">
   <img src="docs/popup.png" alt="TubeVeil popup on a search page: on/off switch, 7 covered and 2 removed on this tab, a note that elden ring covers instead of removing, Open options button" width="200">
 </p>

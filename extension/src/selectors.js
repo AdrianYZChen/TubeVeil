@@ -111,6 +111,9 @@
   const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK;
   // Cards that are never videos, even if a watch link appears inside them.
   const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer"];
+  // Confirmed 2026-12-16 on Home and search: the playing preview <video> sits in
+  // div#inline-preview-player < ... < ytd-video-preview < ytd-video-preview-loader
+  // < div#video-preview, directly under ytd-app (outside every card).
   const HOVER_PREVIEW = ["ytd-video-preview", "#inline-preview-player"];
   // Controls on a covered card that stay usable: channel link, avatar, ⋮ menu.
   // Everything else on a covered card (anything that opens the video) is blocked.

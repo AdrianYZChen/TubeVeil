@@ -181,7 +181,7 @@ Found or decided while building; the code and tests are the source of truth.
 - **Compact storage:** the object in section 1 filled the 8 KB sync quota at ~47 filters, so it's stored as `{ v: 2, on, b, c, f: [[id, pattern, bits]] }`. The options page shows usage.
 - **Regex rule:** a pattern is a regex only if it is `/…/` followed by real flag letters (`dgimsuvy`), so `/r/gaming` is plain text. Slash-prefixed plain text (e.g. `/(oops`) gets an amber warning.
 - **Clicks on covered cards:** anything that opens the video is blocked; the channel link, avatar and ⋮ menu stay usable unless the channel part is covered.
-- **Hover preview:** YouTube lays its preview player *over* the card, outside it in the DOM. Hover events on covered cards are stopped before YouTube sees them, and overlays sitting above a covered card (preview elements, or links to the same video) are treated as part of it via `elementsFromPoint`. The preview element's current tag name is still unconfirmed (see 8.4).
+- **Hover preview:** YouTube lays its preview player *over* the card, outside it in the DOM. Hover events on covered cards are stopped before YouTube sees them, and overlays sitting above a covered card (preview elements, or links to the same video) are treated as part of it via `elementsFromPoint`. The preview element (`ytd-video-preview`, player `#inline-preview-player`) was confirmed on Home and search on 2026-12-16.
 - **Popup counts** only include cards on the page in view (YouTube keeps earlier pages in the DOM with `hidden`).
 - **Tests run the real scripts in jsdom** (content script, options page, popup) with a fake `chrome` API in `test/helpers/`.
 
@@ -191,7 +191,7 @@ Found or decided while building; the code and tests are the source of truth.
 
 Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
 
-**Status:** 8.1, 8.2 and 8.3 done and checked in Chrome; released as v0.2.0 (2026-12-16). 8.4 (YouTube screenshot, hover-preview tag) still open.
+**Status:** 8.1, 8.2 and 8.3 done and checked in Chrome; released as v0.2.0 (2026-12-16). 8.4 done except the Summary-box leak.
 
 ### 8.1 Per-surface on/off switches (done)
 
@@ -228,7 +228,9 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 ### 8.4 Small items
 
 - README: add `docs/youtube.png` (covered cards on YouTube, with the hover label) once the user provides it.
-- Confirm the hover-preview element's tag name (snippet in the 2026-12-15 session: hover an *uncovered* thumbnail until the preview plays, log `composedPath()`), then add it to `HOVER_PREVIEW`.
+- ~~Confirm the hover-preview element's tag name~~ Done 2026-12-16: `ytd-video-preview` / `#inline-preview-player`, already in `HOVER_PREVIEW`.
+- README screenshot `docs/youtube.png` added (search page); the user plans a better one and a short feature video later.
+- **Leak found in the screenshot:** search results can show an AI "✦ Summary" box under the description, which is not covered. Needs a fixture of a search result that has it, then add it to the title part like the description snippet.
 
 ### Backlog (later)
 
