@@ -49,9 +49,6 @@
       return { surface: state.surface, query: state.query };
     }
   }
-  function currentSurface() {
-    return currentPage().surface;
-  }
 
   // Rebuild the search context (new page, new query or new filters).
   function resetSearch() {
@@ -158,16 +155,6 @@
   function flush() {
     state.scheduled = false;
     if (!state.ready) return; // queues are kept; the first full scan covers them
-    // YouTube can render the next page before yt-navigate-finish fires, so the
-    // page is checked on every flush; a new page re-evaluates every card.
-    const page = currentPage();
-    if (page.surface !== state.surface || page.query !== state.query) {
-      state.surface = page.surface;
-      state.query = page.query;
-      resetSearch();
-      state.fullScan = true;
-      state.force = true;
-    }
     const enabled = state.cfg.enabled;
     const fullScan = state.fullScan;
     const force = state.force;
@@ -496,7 +483,21 @@
   });
 
   // YouTube is a single-page app; re-check everything after each navigation.
-  window.addEventListener("yt-navigate-finish", () => rescanAll(false), true);
+  // The address changes as soon as a navigation starts, but the old page's
+  // cards stay on screen until the new data arrives (seconds, for a search).
+  // So the page (surface + search query) only switches here, when the new
+  // page is in; a new page re-evaluates every card.
+  function onNavigated() {
+    const page = currentPage();
+    const changed = page.surface !== state.surface || page.query !== state.query;
+    if (changed) {
+      state.surface = page.surface;
+      state.query = page.query;
+      resetSearch();
+    }
+    rescanAll(changed);
+  }
+  window.addEventListener("yt-navigate-finish", onNavigated, true);
 
   // --- Popup: how many cards are covered / removed on the page in view. ---
   // YouTube keeps earlier pages (e.g. the home grid while watching) in the DOM
@@ -514,7 +515,7 @@
   // For the popup: which filters the current search pauses or softens.
   function searchSummary() {
     const ctx = state.search;
-    if (!ctx || state.surface !== currentSurface()) return null;
+    if (!ctx) return null;
     const labels = (pick) =>
       state.compiled.filter((cf) => cf && cf.filter.enabled !== false && pick(cf.filter)).map((cf) => cf.label);
     return {
@@ -527,7 +528,7 @@
   try {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg && msg.type === "tubeveil:counts") {
-        const surface = currentSurface();
+        const surface = state.surface;
         sendResponse(
           Object.assign(counts(), {
             enabled: !!(state.cfg && state.cfg.enabled),

@@ -805,3 +805,25 @@ test("search fixtures: query matching the result pauses the filter", async () =>
   assert.ok(!removed(shortCard(t, "elA27qWBd-0")));
   t.close();
 });
+
+test("search: a new query doesn't touch the old results until YouTube finishes navigating", async () => {
+  // YouTube changes the address at once, but the old results stay on screen
+  // (and the page keeps changing: spinner, progress bar) until the new ones load.
+  const titles = ["Doomsday a", "Doomsday b", "Doomsday c", "x"];
+  const t = await setup(cfg([f("doomsday")]), resultsPage(titles), searchUrl("doomsday"));
+  const first = t.card(vid(0));
+  assert.ok(!removed(first) && !covered(first), "paused while searching for it");
+
+  t.w.history.pushState({}, "", searchUrl("avengers"));
+  t.doc.body.insertAdjacentHTML("beforeend", "<div id=\"spinner\"></div>"); // unrelated mutation
+  first.setAttribute("href", "x"); // and one inside a card
+  await tick();
+  assert.ok(!removed(first) && !covered(first), "old results keep the old query's state");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.equal(n.search.query, "doomsday", "popup describes the results on screen");
+
+  t.doc.dispatchEvent(new t.w.CustomEvent("yt-navigate-finish", { bubbles: true }));
+  await tick();
+  assert.ok(covered(first), "too broad for the new query");
+  t.close();
+});
