@@ -293,3 +293,22 @@ test("watch card parts", () => {
   assert.equal(text(item.channel[0]), "Marvel Entertainment");
   assert.equal(text(item.meta[0]), "24M • 4mo ago");
 });
+
+test("search result with an AI Summary box: the box is covered with the title", () => {
+  const doc = new JSDOM(fixture("search-video-summary.html")).window.document;
+  const [card] = findCards(doc.body);
+  assert.deepEqual(extractVideo(card), {
+    id: videoIdFromHref(card.querySelector("a#video-title").getAttribute("href")),
+    title: "Avengers: Doomsday | Final Trailer | In Theaters December 18",
+    channel: "Marvel Entertainment",
+    kind: "video",
+  });
+  const parts = findParts(card);
+  const summary = parts.title.find((e) => e.tagName.toLowerCase() === "ytd-expandable-metadata-renderer");
+  assert.ok(summary, "summary box is a title part");
+  assert.match(summary.textContent, /Summary/);
+  assert.match(summary.textContent, /hidden history/, "includes the collapsed and expanded summary text");
+  assert.ok(summary.querySelector('button[aria-label="More"]'), "expand button is inside the covered box");
+  const all = Object.values(parts).flat();
+  for (const a of all) for (const b of all) if (a !== b) assert.ok(!a.contains(b), "nested parts");
+});

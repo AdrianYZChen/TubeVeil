@@ -191,7 +191,7 @@ Found or decided while building; the code and tests are the source of truth.
 
 Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
 
-**Status:** 8.1, 8.2 and 8.3 done and checked in Chrome; released as v0.2.0 (2026-12-16). 8.4 done except the Summary-box leak.
+**Status:** 8.1, 8.2 and 8.3 done and checked in Chrome; released as v0.2.0 (2026-12-16). 8.4 done.
 
 ### 8.1 Per-surface on/off switches (done)
 
@@ -230,7 +230,7 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 - README: add `docs/youtube.png` (covered cards on YouTube, with the hover label) once the user provides it.
 - ~~Confirm the hover-preview element's tag name~~ Done 2026-12-16: `ytd-video-preview` / `#inline-preview-player`, already in `HOVER_PREVIEW`.
 - README screenshot `docs/youtube.png` added (search page); the user plans a better one and a short feature video later.
-- **Leak found in the screenshot:** search results can show an AI "✦ Summary" box under the description, which is not covered. Needs a fixture of a search result that has it, then add it to the title part like the description snippet.
+- **Leak found in the screenshot (fixed 2026-12-16):** search results can show an AI "✦ Summary" box (`ytd-expandable-metadata-renderer`). It is now covered with the title, which also blocks its expand button. Fixture: `search-video-summary.html`.
 
 ### Backlog (later)
 

@@ -68,6 +68,7 @@
       "ytm-shorts-lockup-view-model h3", // Shorts
       "#video-title", // SEARCH (and LEGACY)
       "ytd-video-renderer .metadata-snippet-container", // SEARCH: description snippet, can spoil like the title
+      "ytd-video-renderer ytd-expandable-metadata-renderer", // SEARCH: "✦ Summary" box (AI summary), incl. its expand button
       WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
       WATCH_CARD_ITEM + " .title-wrapper",
     ],

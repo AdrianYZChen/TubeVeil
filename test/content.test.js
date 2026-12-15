@@ -877,3 +877,21 @@ test("watch card: not counted in the too-broad check", async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(n.search.softened)), []);
   t.close();
 });
+
+test("search result with an AI Summary box: covered with the title, expand button blocked", async () => {
+  const html = "<!DOCTYPE html><html><head></head><body>" + fixture("search-video-summary.html") + "</body></html>";
+  const t = await setup(cfg([reveal("doomsday", { thumbnail: true, title: true })]), html, searchUrl("avengers"));
+  const card = t.doc.querySelector("ytd-video-renderer");
+  assert.ok(covered(card));
+  const box = card.querySelector("ytd-expandable-metadata-renderer");
+  assert.equal(box.getAttribute("data-tv-cover"), "title");
+  assert.ok(click(t.w, box.querySelector('button[aria-label="More"]')), "can't expand the summary");
+  t.close();
+
+  // Title not covered: the summary is shown and works as normal.
+  const t2 = await setup(cfg([reveal("doomsday", { thumbnail: true, title: false })]), html, searchUrl("avengers"));
+  const box2 = t2.doc.querySelector("ytd-expandable-metadata-renderer");
+  assert.ok(!box2.hasAttribute("data-tv-cover"));
+  assert.ok(!click(t2.w, box2.querySelector('button[aria-label="More"]')));
+  t2.close();
+});
