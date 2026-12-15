@@ -1,6 +1,8 @@
-# PLAN.md: TubeVeil v0.1
+# PLAN.md: TubeVeil
 
-Goal: a working, open-source MV3 Chrome extension **today** that covers or removes YouTube recommendations matching user keyword filters, on the home feed and the watch-page sidebar, with an options page.
+**Status (2026-12-15): v0.1.0 tagged.** All v0.1 phases are done and the manual QA checklist passed. Next up is **v0.2** (section 8): search results, per-surface on/off switches, and Shorts on the home page. Sections 1–7 describe v0.1 as planned; section 7a lists where the build ended up differing.
+
+Goal (v0.1): a working, open-source MV3 Chrome extension that covers or removes YouTube recommendations matching user keyword filters, on the home feed and the watch-page sidebar, with an options page.
 
 This file is written for a Claude Code session. Work phase by phase; each phase ends with its acceptance check passing and a commit.
 
@@ -156,24 +158,74 @@ Master toggle, the number of cards covered and removed on the current tab (from 
 | 5 | **Options page** + live reload | 1h | Add, edit and delete filters reflect on an open YouTube tab without reloading; invalid regex is flagged; the test box works. |
 | 6 | Popup, polish, README screenshots, tag `v0.1.0` | 30m | Manual QA checklist below passes. |
 
-Total is about 5–6 hours.
+Total is about 5–6 hours. All phases are done.
 
-### Manual QA checklist (v0.1)
+### Manual QA checklist (v0.1): passed 2026-12-15
 
-- [ ] Home feed: reveal filter covers the chosen parts; remove filter hides the card
-- [ ] Watch sidebar: same, including after the sidebar's "load more"
-- [ ] SPA navigation (home → video → another video → home) stays correct
-- [ ] Changing a filter on the options page updates an open tab within about 1 s
-- [ ] Master switch off restores everything
-- [ ] Chinese keyword matches a Chinese title; full-width `ＧＴＡ` matches `gta`
-- [ ] Unhidden video stays visible until reload
-- [ ] No console errors; no noticeable scroll jank with about 50 filters
+- [x] Home feed: reveal filter covers the chosen parts; remove filter hides the card
+- [x] Watch sidebar: same, including after the sidebar's "load more"
+- [x] SPA navigation (home → video → another video → home) stays correct
+- [x] Changing a filter on the options page updates an open tab within about 1 s
+- [x] Master switch off restores everything
+- [x] Chinese keyword matches a Chinese title; full-width `ＧＴＡ` matches `gta`
+- [x] Unhidden video stays visible until reload
+- [x] No console errors; no noticeable scroll jank with about 50 filters
+
+## 7a. Where v0.1 differs from the plan above
+
+Found or decided while building; the code and tests are the source of truth.
+
+- **DOM (verified against fixtures):** home and sidebar both use `yt-lockup-view-model`; the planned legacy selectors (`#video-title`, `ytd-channel-name`, `#metadata-line`) don't appear on current YouTube and are kept only as fallbacks. YouTube's class names are camelCase (`ytContentMetadataViewModelMetadataRow`), not the hyphenated form in section 3. *Channel* = avatar + name + verified tick; *meta* = views, date, the ▷ icon and "·" separators.
+- **State as data attributes, not classes** (`data-tv-done`, `data-tv-key`, `data-tv-state`, `data-tv-cover`, `data-tv-cover-style`): YouTube may rewrite `class` on re-render, which could strand a card hidden by the pending style. The pending and hover-preview CSS is generated from `selectors.js`.
+- **Style is per filter** (`filter.style`: blur | solid); blur strength and colour stay global. When filters overlap on a part, solid wins. The old global `style.type` is migrated into each filter.
+- **Compact storage:** the object in section 1 filled the 8 KB sync quota at ~47 filters, so it's stored as `{ v: 2, on, b, c, f: [[id, pattern, bits]] }`. The options page shows usage.
+- **Regex rule:** a pattern is a regex only if it is `/…/` followed by real flag letters (`dgimsuvy`), so `/r/gaming` is plain text. Slash-prefixed plain text (e.g. `/(oops`) gets an amber warning.
+- **Clicks on covered cards:** anything that opens the video is blocked; the channel link, avatar and ⋮ menu stay usable unless the channel part is covered.
+- **Hover preview:** YouTube lays its preview player *over* the card, outside it in the DOM. Hover events on covered cards are stopped before YouTube sees them, and overlays sitting above a covered card (preview elements, or links to the same video) are treated as part of it via `elementsFromPoint`. The preview element's current tag name is still unconfirmed (see 8.4).
+- **Popup counts** only include cards on the page in view (YouTube keeps earlier pages in the DOM with `hidden`).
+- **Tests run the real scripts in jsdom** (content script, options page, popup) with a fake `chrome` API in `test/helpers/`.
 
 ---
 
-## 8. Out of scope for v0.1 (backlog)
+## 8. v0.2 plan
 
-- Search results, channel pages, Shorts shelves, end-screen video wall
+Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
+
+### 8.1 Per-surface on/off switches
+
+General options: switches for **Home**, **Up next** (watch sidebar), **Search results**, and later **Shorts**.
+
+- Decide the surface from the page address when processing a card, not from the card's tag: `/` home, `/watch` up next, `/results` search. Re-check on `yt-navigate-finish` (already done).
+- **Open question:** `ytd-rich-item-renderer` (the "home" card) probably also appears on the Subscriptions feed (`/feed/subscriptions`) and channel Videos tabs, so v0.1 likely filters those too, untested. Either fold them into Home or add a "Subscriptions & channels" switch. Confirm with fixtures or a quick check first.
+- Storage: add a surfaces bitmask to the compact format (missing = all on). Popup: show which surface the current tab is.
+
+### 8.2 Search results
+
+- **Fixtures needed:** a few search result cards (videos, plus whatever shelves appear), then extend `CARD_ROOTS`/`PARTS` and `dom.test.js`.
+- **Search-keyword conflict, decided: option (a).** On a results page, filters that match the search query are **paused** for that page; other filters still apply. Read the query from the `search_query` URL parameter. A filter is paused when, after normalisation, the query contains the pattern, a regex pattern matches the query, or the pattern contains the query.
+- **User concern to resolve before building:** substring filters that don't match the query exactly can still hide most results. Example: a search for `nightreign` with the filter `elden ring` pauses nothing, yet most results are titled "Elden Ring Nightreign …", so most of the page disappears. Candidates (pick after trying real searches):
+  1. **Shared words:** also pause when pattern and query share a significant word (Latin words of 3+ letters; for CJK, a shared 2-character run). Cheap, but still misses the example above.
+  2. **Too-broad check:** if one filter would hide more than about half the results on a search page, pause it there and say so ("Paused `elden ring` on this search: it matched 18 of 20 results"). Catches the example; needs a per-page tally before applying.
+  3. **Remove becomes reveal on search:** results stay in place but covered, so they're one click away.
+  4. **Per-filter "also apply in search" checkbox** as a manual override.
+
+  Leaning: (1) plus (2) by default, (4) as the override, with the label and popup naming the paused filters so it's never silent. Add a setting to turn search pausing off for strict spoiler protection.
+- Tests: pausing rules in `matcher.test.js` (pure function `pausedBy(query, filter)`), search fixtures in `dom.test.js`, end-to-end in `content.test.js`.
+
+### 8.3 Shorts on the home page
+
+- Shelf items are `ytd-rich-item-renderer` containing `ytm-shorts-lockup-view-model(-v2)`; the fixture `home-shorts-shelf.html` already exists.
+- ID from `/shorts/ID`; title from the lockup's `h3`; no channel name on these cards, so channel-only filters won't match Shorts (document this).
+- Parts: thumbnail and title only. The full-screen Shorts player (`/shorts/…`) stays out of scope.
+
+### 8.4 Small items
+
+- README: add `docs/youtube.png` (covered cards on YouTube, with the hover label) once the user provides it.
+- Confirm the hover-preview element's tag name (snippet in the 2026-12-15 session: hover an *uncovered* thumbnail until the preview plays, log `composedPath()`), then add it to `HOVER_PREVIEW`.
+
+### Backlog (later)
+
+- Channel pages, end-screen video wall, full-screen Shorts player
 - Matching on description snippets, duration, or channel ID
 - Whole-word matching for Latin text
 - Firefox build (MV3 manifest differences), Chrome Web Store listing

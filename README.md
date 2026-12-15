@@ -98,6 +98,10 @@ YouTube changes its markup often. Every selector is in `extension/src/selectors.
 2. Update `selectors.js` until `npm test` passes on the new fixture.
 3. Open a PR including the fixture.
 
+## Roadmap
+
+Next (v0.2): search results (filters that match your search are paused on that page), separate on/off switches for Home, Up next and Search, and Shorts on the home page. See `PLAN.md` for details.
+
 ## Contributing
 
 Issues and PRs welcome. Please keep the extension dependency-free at runtime and permission-light (`storage` + YouTube host access only).
