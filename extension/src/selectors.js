@@ -1,7 +1,172 @@
-// All YouTube DOM selectors live here. Filled in during Phase 2.
+// Every YouTube DOM selector lives here, plus the helpers that read cards.
+// Runs as a classic content script and in Node (jsdom tests).
+//
+// Verified against test/fixtures/ (captured 2026-12-15). Both the home grid and
+// the watch sidebar now use the `yt-lockup-view-model` layout. Selectors marked
+// LEGACY are for the older `ytd-*-renderer` cards and have no fixture yet.
+//
+// Solid-cover note: every part below resolves to an element that can hold
+// `::after` (custom elements, h3, span), never a bare <img>. The channel name and
+// meta parts are inline <span>s, so content.css must give covered parts
+// `position: relative` (and `display: inline-block` for inline spans).
 "use strict";
 (function () {
   const TubeVeil = (globalThis.TubeVeil = globalThis.TubeVeil || {});
-  TubeVeil.selectors = {};
-  if (typeof module !== "undefined") module.exports = TubeVeil.selectors;
+
+  // Metadata rows: home puts "Channel · views · date" in one row; the sidebar
+  // puts the channel in row 1 and "views · date" in row 2.
+  const META_VIEW = "yt-content-metadata-view-model";
+  const ROW = ".ytContentMetadataViewModelMetadataRow";
+  const TEXT = ".ytContentMetadataViewModelMetadataText";
+  const CHANNEL_NAME = META_VIEW + " > " + ROW + ":first-child > " + TEXT + ":first-child";
+
+  const CARD_ROOTS = [
+    "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model)
+    "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
+    "ytd-compact-video-renderer", // LEGACY sidebar
+  ];
+
+  // Cover targets. Every selector is applied and the matches are combined
+  // (nested matches collapse to the outermost), so new and legacy can coexist.
+  const PARTS = {
+    thumbnail: [
+      "yt-thumbnail-view-model",
+      "ytd-thumbnail", // LEGACY
+    ],
+    title: [
+      "yt-lockup-metadata-view-model h3",
+      "#video-title", // LEGACY
+    ],
+    channel: [
+      "yt-decorated-avatar-view-model", // avatar
+      CHANNEL_NAME,
+      "ytd-channel-name", // LEGACY
+      "#avatar-link", // LEGACY
+    ],
+    meta: [
+      META_VIEW + " > " + ROW + ":first-child > " + TEXT + ":not(:first-child)", // home: views, date
+      META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
+      "#metadata-line", // LEGACY
+      "ytd-badge-supported-renderer", // LEGACY
+    ],
+  };
+
+  // Where extractVideo reads text from; the first selector that matches wins.
+  const TEXT_SOURCES = {
+    title: [".ytLockupMetadataViewModelTitle", "#video-title"],
+    titleAttr: ["yt-lockup-metadata-view-model h3[title]", "#video-title[title]"],
+    channel: [CHANNEL_NAME, "ytd-channel-name #text"],
+  };
+
+  const WATCH_LINK = 'a[href*="/watch?v="]';
+  // Cards that are never videos, even if a watch link appears inside them.
+  const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer"];
+  const HOVER_PREVIEW = ["ytd-video-preview", "#inline-preview-player"];
+
+  const CARD_SELECTOR = CARD_ROOTS.join(", ");
+  const SKIP_SELECTOR = SKIP.join(", ");
+
+  function cleanText(s) {
+    return (s || "").replace(/\s+/g, " ").trim();
+  }
+
+  function first(root, selectors) {
+    for (const s of selectors) {
+      const el = root.querySelector(s);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  // Drop elements contained in another element of the list.
+  function outermost(els) {
+    return els.filter((el) => !els.some((other) => other !== el && other.contains(el)));
+  }
+
+  // All card roots in `root` (and `root` itself), skipping cards nested in cards.
+  function findCards(root) {
+    const found = [];
+    if (root.matches && root.matches(CARD_SELECTOR)) found.push(root);
+    if (root.querySelectorAll) found.push(...root.querySelectorAll(CARD_SELECTOR));
+    return found.filter((card) => {
+      const parent = card.parentElement;
+      return !(parent && parent.closest(CARD_SELECTOR));
+    });
+  }
+
+  // The card root containing `el`, if any (outermost).
+  function cardFor(el) {
+    let card = el && el.closest ? el.closest(CARD_SELECTOR) : null;
+    while (card && card.parentElement) {
+      const outer = card.parentElement.closest(CARD_SELECTOR);
+      if (!outer) break;
+      card = outer;
+    }
+    return card;
+  }
+
+  function videoIdFrom(href) {
+    try {
+      const v = new URL(href, "https://www.youtube.com").searchParams.get("v");
+      return v || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // -> { id, title, channel } or null for non-videos (ads, Shorts, posts, playlists).
+  function extractVideo(card) {
+    if (!card || !card.querySelector) return null;
+    if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
+
+    const link = card.querySelector(WATCH_LINK);
+    const id = link && videoIdFrom(link.getAttribute("href"));
+    if (!id) return null;
+
+    const titleNode = first(card, TEXT_SOURCES.title);
+    let title = cleanText(titleNode && titleNode.textContent);
+    if (!title) {
+      const withAttr = first(card, TEXT_SOURCES.titleAttr);
+      title = cleanText((withAttr && withAttr.getAttribute("title")) || link.getAttribute("title"));
+    }
+    if (!title) {
+      // The title link carries the aria-label; the first watch link is usually the thumbnail.
+      const labelled = (titleNode && titleNode.closest("[aria-label]")) || card.querySelector(WATCH_LINK + "[aria-label]");
+      title = cleanText(labelled && card.contains(labelled) ? labelled.getAttribute("aria-label") : "");
+    }
+
+    const channelNode = first(card, TEXT_SOURCES.channel);
+    const channel = cleanText(channelNode && channelNode.textContent);
+
+    return { id, title, channel };
+  }
+
+  // -> { thumbnail: [el…], title: [el…], channel: [el…], meta: [el…] }
+  function findParts(card) {
+    const parts = {};
+    for (const [name, selectors] of Object.entries(PARTS)) {
+      const els = [];
+      for (const s of selectors) {
+        for (const el of card.querySelectorAll(s)) if (!els.includes(el)) els.push(el);
+      }
+      parts[name] = outermost(els);
+    }
+    return parts;
+  }
+
+  const api = {
+    CARD_ROOTS,
+    CARD_SELECTOR,
+    PARTS,
+    TEXT_SOURCES,
+    WATCH_LINK,
+    SKIP,
+    HOVER_PREVIEW,
+    findCards,
+    cardFor,
+    extractVideo,
+    findParts,
+  };
+  TubeVeil.selectors = api;
+  if (typeof module !== "undefined") module.exports = api;
 })();
