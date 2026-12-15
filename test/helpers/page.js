@@ -91,4 +91,20 @@ const NOTIFICATION = {
   area: "notifications",
 };
 
-module.exports = { fixture, withNotifications, NOTIFICATION, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };
+// The video player's end wall (12 tiles), inside a player like on /watch.
+function withEndWall(html) {
+  return html.replace(
+    "</body>",
+    "<ytd-player><div id='movie_player' class='html5-video-player'>" + fixture("endscreen-wall.html") + "</div></ytd-player></body>"
+  );
+}
+
+const WALL_TILE = {
+  id: "fb32-VpqBUg",
+  title: "'Dune: Part Three' Cast Test How Well They Know Each Other | Vanity Fair",
+  channel: "Vanity Fair",
+  kind: "video",
+  area: "player",
+};
+
+module.exports = { fixture, withNotifications, NOTIFICATION, withEndWall, WALL_TILE, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };

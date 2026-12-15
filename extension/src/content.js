@@ -5,6 +5,9 @@
 //   card  data-tv-done   processed (clears the pending/hidden state)
 //   card  data-tv-key    "id|title|channel" last evaluated, to detect recycling
 //   card  data-tv-state  "removed" | "covered"
+//   card  data-tv-area   "notifications" | "player": not one of the page's lists
+//   card/part data-tv-positioned  player only: YouTube already positions it,
+//                        so our CSS leaves its `position` alone
 //   part  data-tv-cover        "thumbnail" | "title" | "channel" | "meta"
 //   part  data-tv-cover-style  "blur" | "solid" (per filter; solid wins on overlap)
 //   html  data-tv-pending, data-tv-no-preview, --tv-* variables
@@ -226,10 +229,13 @@
   function surfaceOn(surface) {
     return surface === "other" || state.cfg.surfaces[surface] !== false;
   }
-  // Bell menu items aren't part of the page behind them: always filtered
-  // (like "other" pages), with no search pausing.
+  // Cards outside the page's lists: bell menu items are always filtered (like
+  // "other" pages); player end-wall tiles follow the Up next switch. Neither
+  // gets search pausing.
   function activeFor(video) {
-    if (!(video && video.area) && !surfaceOn(state.surface)) return false;
+    const area = video && video.area;
+    const surface = area === "player" ? "upnext" : area ? "other" : state.surface;
+    if (!surfaceOn(surface)) return false;
     return !(video && video.kind === "short" && !state.cfg.surfaces.shorts);
   }
 
@@ -251,6 +257,9 @@
         return;
       }
       card.setAttribute("data-tv-key", key);
+      if (video && video.area && card.getAttribute("data-tv-area") !== video.area) {
+        card.setAttribute("data-tv-area", video.area);
+      }
 
       const result =
         video && activeFor(video) && !sessionUnhidden.has(video.id)
@@ -278,8 +287,19 @@
     results.set(card, { result, id });
   }
 
+  // The player lays out its own tiles: there our CSS must not override an
+  // element's `position`. Checked before our attributes apply our rules.
+  function notePosition(card, el) {
+    if (card.getAttribute("data-tv-area") !== "player") return;
+    const p = getComputedStyle(el).position;
+    if (p && p !== "static") el.setAttribute("data-tv-positioned", "");
+  }
+
   function applyCover(card, result, id) {
-    if (card.getAttribute("data-tv-state") !== "covered") card.setAttribute("data-tv-state", "covered");
+    if (card.getAttribute("data-tv-state") !== "covered") {
+      notePosition(card, card);
+      card.setAttribute("data-tv-state", "covered");
+    }
 
     const found = S.findParts(card);
     const wanted = new Set();
@@ -287,6 +307,7 @@
       if (!result.parts[name]) continue;
       for (const el of found[name]) {
         wanted.add(el);
+        if (!el.hasAttribute("data-tv-cover")) notePosition(card, el);
         if (el.getAttribute("data-tv-cover") !== name) el.setAttribute("data-tv-cover", name);
         const look = result.styles[name] || "blur";
         if (el.getAttribute("data-tv-cover-style") !== look) el.setAttribute("data-tv-cover-style", look);
@@ -339,10 +360,12 @@
   function uncover(el) {
     el.removeAttribute("data-tv-cover");
     el.removeAttribute("data-tv-cover-style");
+    el.removeAttribute("data-tv-positioned");
   }
 
   function clearEffects(card) {
     card.removeAttribute("data-tv-state");
+    card.removeAttribute("data-tv-positioned");
     for (const el of card.querySelectorAll("[data-tv-cover]")) uncover(el);
     const label = labelOf(card);
     if (label) label.remove();
@@ -512,7 +535,7 @@
   function counts() {
     const n = { covered: 0, removed: 0 };
     for (const card of document.querySelectorAll("[data-tv-state]")) {
-      if (!inView(card) || card.matches(S.NOTIFICATION)) continue; // bell menu: not this page
+      if (!inView(card) || card.hasAttribute("data-tv-area")) continue; // bell menu, player: not the page's lists
       const s = card.getAttribute("data-tv-state");
       if (s === "covered") n.covered++;
       else if (s === "removed") n.removed++;

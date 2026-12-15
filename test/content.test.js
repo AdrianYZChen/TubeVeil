@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
-const { fixture, pageBody, pageHtml, searchPageHtml, withNotifications, HOME, SIDEBAR, SEARCH, NOTIFICATION } = require("./helpers/page.js");
+const { fixture, pageBody, pageHtml, searchPageHtml, withNotifications, withEndWall, HOME, SIDEBAR, SEARCH, NOTIFICATION, WALL_TILE } = require("./helpers/page.js");
 const { KEY, fakeChrome } = require("./helpers/chrome.js");
 
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
@@ -939,4 +939,37 @@ test("bell menu items are filtered whatever page is behind them, and not counted
   const r = await setup(cfg([f("penguinz0", "remove", { fields: ["channel"] })]), withNotifications(pageHtml()), YT + "/");
   assert.ok(removed(r.card(NOTIFICATION.id)));
   r.close();
+});
+
+test("player end wall: tiles covered or removed on the watch page, clicks blocked, not counted", async () => {
+  const t = await setup(cfg([f("dune", "reveal", { style: "solid" }), f("cunk on cinema")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const tile = t.card(WALL_TILE.id);
+  assert.equal(tile.getAttribute("data-tv-area"), "player");
+  assert.equal(tile.getAttribute("data-tv-state"), "covered");
+  assert.equal(tile.querySelector(".ytp-modern-videowall-still-info-title").getAttribute("data-tv-cover"), "title");
+  assert.ok(removed(t.card("Dw49GLn1Zxo")));
+  assert.ok(click(t.w, tile.querySelector(".ytp-modern-videowall-still-info")), "tile click blocked");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.deepEqual([n.covered, n.removed], [0, 0]);
+  // Follows the Up next switch.
+  await t.setConfig(cfg([f("dune", "reveal")], { surfaces: { upnext: false } }));
+  assert.ok(!tile.hasAttribute("data-tv-state"));
+  t.close();
+});
+
+test("player tiles keep YouTube's own positioning; other cards don't get the marker", async () => {
+  const html = withEndWall(pageHtml()).replace(
+    "<div class=\"ytp-fullscreen-grid-stills-container\">",
+    "<style>.ytp-modern-videowall-still, .ytp-modern-videowall-still-image { position: absolute; }</style><div class=\"ytp-fullscreen-grid-stills-container\">"
+  );
+  const t = await setup(cfg([f("dune", "reveal", { style: "solid" }), f("surrounded", "reveal")]), html, YT + "/watch?v=abc");
+  const tile = t.card(WALL_TILE.id);
+  assert.ok(tile.hasAttribute("data-tv-positioned"));
+  assert.ok(tile.querySelector(".ytp-modern-videowall-still-image").hasAttribute("data-tv-positioned"));
+  assert.ok(!tile.querySelector(".ytp-modern-videowall-still-info-title").hasAttribute("data-tv-positioned"));
+  assert.equal(t.doc.querySelectorAll("ytd-rich-item-renderer [data-tv-positioned], ytd-rich-item-renderer[data-tv-positioned]").length, 0);
+  // Unhide/uncover clears the marker.
+  await t.setConfig(cfg([]));
+  assert.equal(t.doc.querySelectorAll("[data-tv-positioned]").length, 0);
+  t.close();
 });

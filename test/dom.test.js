@@ -341,3 +341,22 @@ test("notification (bell) item: id, channel and title from the message; parts", 
   msg.innerHTML = "<span>Premiering now: Big Reveal</span>";
   assert.deepEqual(extractVideo(cards[0]), { ...NOTIFICATION, title: "Premiering now: Big Reveal", channel: "" });
 });
+
+test("player end wall: 12 tiles, each its own card, with every part", () => {
+  const { WALL_TILE } = require("./helpers/page.js");
+  const doc = new JSDOM(fixture("endscreen-wall.html")).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 12);
+  const videos = cards.map(extractVideo);
+  assert.ok(videos.every((v) => v && v.id && v.title && v.channel && v.area === "player"));
+  const tile = cards.find((c) => extractVideo(c).id === WALL_TILE.id);
+  assert.deepEqual(extractVideo(tile), WALL_TILE);
+  const parts = findParts(tile);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-modern-videowall-still-image"));
+  assert.equal(text(parts.title[0]), WALL_TILE.title);
+  assert.equal(text(parts.channel[0]), "Vanity Fair");
+  assert.equal(text(parts.meta[0]), "1.5M • 1d ago");
+  // Title falls back to the aria-label.
+  parts.title[0].textContent = "";
+  assert.match(extractVideo(tile).title, /^'Dune: Part Three'/);
+});

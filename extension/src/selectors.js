@@ -47,6 +47,13 @@
   // thumbnail; then a ⋮ menu. Not tied to the page behind the menu.
   const NOTIFICATION = "ytd-notification-renderer";
 
+  // Video player end wall (endscreen-wall.html), also used by the fullscreen
+  // "more videos" grid: div.ytp-fullscreen-grid-stills-container holding tiles
+  // that are each one <a href=".../watch?v=ID"> with a background-image div,
+  // title, author and "views • date" spans. The player lays the tiles out itself.
+  const PLAYER_TILE = "a.ytp-modern-videowall-still";
+  const PLAYER_TILE_PART = ".ytp-modern-videowall-still-";
+
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
     "ytd-video-renderer", // SEARCH result
@@ -57,6 +64,7 @@
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
     "ytd-compact-video-renderer", // LEGACY sidebar
     NOTIFICATION, // bell menu
+    PLAYER_TILE, // end wall / fullscreen grid in the video player
     // Fallback: any other lockup (YouTube's newer card layout) not inside a
     // card above, so pages moving to it (search, channel pages, playlists and
     // Mixes) keep being filtered. Nested lockups belong to their outer card.
@@ -74,6 +82,7 @@
       WATCH_CARD_HERO + " #hero-image",
       WATCH_CARD_HERO + " #call-to-action-button", // "Play trailer", over the image
       NOTIFICATION + " .thumbnail-container",
+      PLAYER_TILE_PART + "image", // incl. the duration badge
     ],
     title: [
       "yt-lockup-metadata-view-model h3",
@@ -84,6 +93,7 @@
       WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
       WATCH_CARD_ITEM + " .title-wrapper",
       NOTIFICATION + " .message", // the whole message, channel name included
+      PLAYER_TILE_PART + "info-title",
     ],
     channel: [
       "yt-decorated-avatar-view-model", // avatar
@@ -93,6 +103,7 @@
       "#channel-thumbnail", // SEARCH avatar
       WATCH_CARD_ITEM + " .byline",
       NOTIFICATION + " #avatar",
+      PLAYER_TILE_PART + "info-author",
       "#avatar-link", // LEGACY
     ],
     meta: [
@@ -106,6 +117,7 @@
       WATCH_CARD_HEADER + " #watch-card-subtitle", // "2026 film"
       WATCH_CARD_ITEM + " .subtitle", // views, date
       NOTIFICATION + " .metadata", // "22 hours ago"
+      PLAYER_TILE_PART + "view-count-and-date-info",
     ],
   };
 
@@ -118,6 +130,8 @@
     shortsTitle: ["ytm-shorts-lockup-view-model h3"],
     shortsTitleAttr: ["ytm-shorts-lockup-view-model h3 a[title]"],
     notificationMessage: [NOTIFICATION + " .message"],
+    playerTitle: [PLAYER_TILE_PART + "info-title"],
+    playerChannel: [PLAYER_TILE_PART + "info-author"],
   };
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
@@ -274,13 +288,26 @@
     return { id, title, channel, kind, area: "notifications" };
   }
 
+  // Player end-wall tile (the card is the link itself) -> { ..., area: "player" }.
+  function extractPlayerTile(card) {
+    const id = videoIdFromHref(card.getAttribute("href"));
+    if (!id) return null;
+    const titleNode = first(card, TEXT_SOURCES.playerTitle);
+    // aria-label is "Title 13 minutes, 28 seconds": only a fallback.
+    const title = cleanText(titleNode && titleNode.textContent) || cleanText(card.getAttribute("aria-label"));
+    const channelNode = first(card, TEXT_SOURCES.playerChannel);
+    return { id, title, channel: cleanText(channelNode && channelNode.textContent), kind: "video", area: "player" };
+  }
+
   // -> { id, title, channel, kind: "video" | "short", area? }, or null for
   // non-videos (ads, posts, playlists). `area` is set for cards that don't
-  // belong to the page behind them (the bell menu).
+  // belong to the page's lists ("notifications": the bell menu; "player": the
+  // video player's end wall).
   function extractVideo(card) {
     if (!card || !card.querySelector) return null;
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
     if (card.matches(NOTIFICATION)) return extractNotification(card);
+    if (card.matches(PLAYER_TILE)) return extractPlayerTile(card);
     if (card.matches(WATCH_CARD_HEADER + ", " + WATCH_CARD_HERO)) return extractWatchCardHead(card);
 
     const link = card.querySelector(WATCH_LINK);
