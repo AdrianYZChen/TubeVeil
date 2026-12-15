@@ -28,6 +28,19 @@ function pageBody() {
   );
 }
 
+// A search results page: one video result and a Shorts shelf.
+function searchBody() {
+  return (
+    '<ytd-search><ytd-section-list-renderer><div id="contents"><ytd-item-section-renderer><div id="contents">' +
+    fixture("search-video.html") +
+    fixture("search-shorts-shelf.html") +
+    "</div></ytd-item-section-renderer></div></ytd-section-list-renderer></ytd-search>"
+  );
+}
+function searchPageHtml() {
+  return "<!DOCTYPE html><html><head></head><body>" + searchBody() + "</body></html>";
+}
+
 function pageHtml() {
   return "<!DOCTYPE html><html><head></head><body>" + pageBody() + "</body></html>";
 }
@@ -45,4 +58,11 @@ const SIDEBAR = {
   kind: "video",
 };
 
-module.exports = { fixture, pageBody, pageHtml, HOME, SIDEBAR };
+const SEARCH = {
+  id: "FtutLA63Cp8",
+  title: "【東方】Bad Apple!! ＰＶ【影絵】",
+  channel: "kasidid2",
+  kind: "video",
+};
+
+module.exports = { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };

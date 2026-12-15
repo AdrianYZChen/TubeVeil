@@ -191,7 +191,7 @@ Found or decided while building; the code and tests are the source of truth.
 
 Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
 
-**Status (2026-12-15, branch `v0.2-dev`):** 8.1 and 8.3 done; 8.2 logic done, search card selectors waiting on fixtures.
+**Status (2026-12-15, branch `v0.2-dev`):** 8.1, 8.2 and 8.3 done; manual check in Chrome pending.
 
 ### 8.1 Per-surface on/off switches (done)
 
@@ -205,7 +205,7 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 
 ### 8.2 Search results
 
-- **Fixtures needed:** a few search result cards (videos, plus whatever shelves appear), then extend `CARD_ROOTS`/`PARTS` and `dom.test.js`.
+- **Fixtures (done):** `search-video.html` is the older `ytd-video-renderer` (the v0.1 LEGACY selectors mostly fit; avatar is `#channel-thumbnail`); its description snippet is covered with the title. `search-shorts-shelf.html` is a `grid-shelf-view-model` whose items (`.ytGridShelfViewModelGridShelfItem`) wrap the same Shorts lockup as Home. No other shelves appeared; channel cards are out of scope (user, 2026-12-15).
 - **Search-keyword conflict, decided: option (a).** On a results page, filters that match the search query are **paused** for that page; other filters still apply. Read the query from the `search_query` URL parameter. A filter is paused when, after normalisation, the query contains the pattern, a regex pattern matches the query, or the pattern contains the query.
 - **User concern to resolve before building:** substring filters that don't match the query exactly can still hide most results. Example: a search for `nightreign` with the filter `elden ring` pauses nothing, yet most results are titled "Elden Ring Nightreign …", so most of the page disappears. Candidates (pick after trying real searches):
   1. **Shared words:** also pause when pattern and query share a significant word (Latin words of 3+ letters; for CJK, a shared 2-character run). Cheap, but still misses the example above.
@@ -232,6 +232,7 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 ### Backlog (later)
 
 - Channel pages, end-screen video wall, full-screen Shorts player
+- Notifications menu (bell): fixture saved as `test/fixtures/notification-item.html` (`ytd-notification-renderer`), not used yet
 - Matching on description snippets, duration, or channel ID
 - Whole-word matching for Latin text
 - Firefox build (MV3 manifest differences), Chrome Web Store listing

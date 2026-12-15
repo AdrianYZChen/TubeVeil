@@ -1,9 +1,10 @@
 // Every YouTube DOM selector lives here, plus the helpers that read cards.
 // Runs as a classic content script and in Node (jsdom tests).
 //
-// Verified against test/fixtures/ (captured 2026-12-15). Both the home grid and
-// the watch sidebar now use the `yt-lockup-view-model` layout. Selectors marked
-// LEGACY are for the older `ytd-*-renderer` cards and have no fixture yet.
+// Verified against test/fixtures/ (captured 2026-12-15). The home grid and the
+// watch sidebar use the `yt-lockup-view-model` layout; search results still use
+// the older `ytd-video-renderer` (search-video.html), whose selectors are marked
+// SEARCH. Selectors marked LEGACY have no fixture.
 //
 // Solid-cover note: every part below resolves to an element that can hold
 // `::after` (custom elements, h3, span), never a bare <img>. The channel name and
@@ -30,7 +31,9 @@
   const SHORTS_LOCKUP = "ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2";
 
   const CARD_ROOTS = [
-    "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model)
+    "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
+    "ytd-video-renderer", // SEARCH result
+    "grid-shelf-view-model .ytGridShelfViewModelGridShelfItem", // SEARCH Shorts shelf item (wraps a Shorts lockup)
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
     "ytd-compact-video-renderer", // LEGACY sidebar
   ];
@@ -45,13 +48,15 @@
     title: [
       "yt-lockup-metadata-view-model h3",
       "ytm-shorts-lockup-view-model h3", // Shorts
-      "#video-title", // LEGACY
+      "#video-title", // SEARCH (and LEGACY)
+      "ytd-video-renderer .metadata-snippet-container", // SEARCH: description snippet, can spoil like the title
     ],
     channel: [
       "yt-decorated-avatar-view-model", // avatar
       CHANNEL_NAME,
       FIRST_ROW + VERIFIED_ICON,
-      "ytd-channel-name", // LEGACY
+      "ytd-channel-name", // SEARCH (and LEGACY)
+      "#channel-thumbnail", // SEARCH avatar
       "#avatar-link", // LEGACY
     ],
     meta: [
@@ -61,8 +66,7 @@
       FIRST_ROW + DELIMITER,
       META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
       ".shortsLockupViewModelHostMetadataSubhead", // Shorts: view count
-      "#metadata-line", // LEGACY
-      "ytd-badge-supported-renderer", // LEGACY
+      "#metadata-line", // SEARCH (and LEGACY): views, date
     ],
   };
 

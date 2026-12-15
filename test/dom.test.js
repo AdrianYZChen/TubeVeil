@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const { findCards, cardFor, extractVideo, findParts, surfaceFor, videoIdFromHref } = require("../extension/src/selectors.js");
-const { fixture, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
+const { fixture, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH } = require("./helpers/page.js");
 
 function buildPage() {
   return new JSDOM(pageHtml()).window.document;
@@ -206,4 +206,50 @@ test("surfaceFor tells pages apart by address", () => {
     "not a url :::": "other",
   };
   for (const [url, want] of Object.entries(cases)) assert.equal(surfaceFor(url), want, url);
+});
+
+// ---------- v0.2: search results ----------
+
+test("search page: one video result and five Shorts, no nesting", () => {
+  const doc = new JSDOM(searchPageHtml()).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 6);
+  const videos = cards.map(extractVideo);
+  assert.deepEqual(videos[0], SEARCH);
+  assert.equal(cards[0].tagName.toLowerCase(), "ytd-video-renderer");
+  const shorts = videos.slice(1);
+  assert.ok(shorts.every((v) => v.kind === "short" && v.channel === ""));
+  assert.deepEqual(shorts[0], { id: "elA27qWBd-0", title: "Bad Apple! #touhou #anime", channel: "", kind: "short" });
+  // Shorts cards are the grid item wrappers, so a removed one leaves no gap.
+  for (const c of cards.slice(1)) assert.ok(c.classList.contains("ytGridShelfViewModelGridShelfItem"));
+  // cardFor from deep inside a Short finds the wrapper.
+  const inner = cards[1].querySelector("h3 span");
+  assert.equal(cardFor(inner), cards[1]);
+});
+
+test("search video result: every part selector finds its node", () => {
+  const doc = new JSDOM(searchPageHtml()).window.document;
+  const card = findCards(doc.body)[0];
+  const parts = findParts(card);
+  assert.deepEqual(parts.thumbnail.map((e) => e.tagName.toLowerCase()), ["ytd-thumbnail"]);
+  assert.equal(parts.title.length, 2);
+  assert.equal(parts.title[0].id, "video-title");
+  assert.ok(parts.title[1].classList.contains("metadata-snippet-container"));
+  // Both channel-name copies (one is hidden by YouTube) plus the avatar link.
+  assert.deepEqual(parts.channel.map((e) => e.tagName.toLowerCase()).sort(), ["a", "ytd-channel-name", "ytd-channel-name"]);
+  assert.equal(parts.channel.find((e) => e.tagName === "A").getAttribute("href"), "/@kasidid2");
+  assert.equal(parts.meta.length, 1);
+  assert.match(text(parts.meta[0]), /147M 17y ago$/); // a hidden "•" separator comes first
+  // No part contains another part.
+  const all = Object.values(parts).flat();
+  for (const a of all) for (const b of all) if (a !== b) assert.ok(!a.contains(b), "nested parts");
+});
+
+test("search Shorts item: thumbnail, title, views + date", () => {
+  const doc = new JSDOM(searchPageHtml()).window.document;
+  const parts = findParts(findCards(doc.body)[1]);
+  assert.equal(parts.thumbnail.length, 1);
+  assert.equal(parts.title.length, 1);
+  assert.equal(parts.channel.length, 0);
+  assert.equal(text(parts.meta[0]), "540K views · 4w ago");
 });

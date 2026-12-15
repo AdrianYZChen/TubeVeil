@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
-const { fixture, pageBody, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
+const { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH } = require("./helpers/page.js");
 const { KEY, fakeChrome } = require("./helpers/chrome.js");
 
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
@@ -767,5 +767,41 @@ test("search: a new query re-evaluates and forgets too-broad filters; leaving se
 test("search: switching Search results off leaves results alone", async () => {
   const t = await setup(cfg([f("surrounded")], { surfaces: { search: false } }), pageHtml(), searchUrl("x"));
   assert.ok(!removed(t.card(HOME.id)));
+  t.close();
+});
+
+// ---------- v0.2: real search result fixtures ----------
+
+test("search fixtures: video result and Shorts are removed or covered", async () => {
+  const t = await setup(cfg([f("kasidid2"), f("#touhou", "reveal")]), searchPageHtml(), searchUrl("touhou music"));
+  assert.ok(removed(t.card(SEARCH.id)), "unrelated to the query: removed as usual");
+  const short = shortCard(t, "elA27qWBd-0");
+  assert.ok(covered(short), "'#touhou' shares 'touhou' with the query, but it is a reveal filter: unchanged");
+  assert.ok(labelOf(short));
+  t.close();
+});
+
+test("search fixtures: a filter matching 5 of the 6 real results covers instead of removing", async () => {
+  const t = await setup(cfg([f("bad apple!!")]), searchPageHtml(), searchUrl("touhou music"));
+  assert.ok(covered(t.card(SEARCH.id)));
+  assert.equal(t.doc.querySelectorAll('[data-tv-state="removed"]').length, 0);
+  t.close();
+});
+
+test("search fixtures: covered video result blocks its links, channel link still works", async () => {
+  const t = await setup(cfg([reveal("bad apple", { thumbnail: true, title: true })]), searchPageHtml(), searchUrl("x"));
+  const card = t.card(SEARCH.id);
+  assert.ok(covered(card));
+  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["thumbnail", "title", "title"]);
+  for (const a of card.querySelectorAll('a[href*="/watch?v="]')) assert.ok(click(t.w, a), "blocked: " + (a.id || a.className));
+  const channel = card.querySelector('#channel-info ytd-channel-name a[href="/@kasidid2"]');
+  assert.ok(!click(t.w, channel), "channel link works");
+  t.close();
+});
+
+test("search fixtures: query matching the result pauses the filter", async () => {
+  const t = await setup(cfg([f("bad apple")]), searchPageHtml(), searchUrl("bad apple"));
+  assert.ok(!removed(t.card(SEARCH.id)));
+  assert.ok(!removed(shortCard(t, "elA27qWBd-0")));
   t.close();
 });
