@@ -62,6 +62,9 @@
   // Cards that are never videos, even if a watch link appears inside them.
   const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer"];
   const HOVER_PREVIEW = ["ytd-video-preview", "#inline-preview-player"];
+  // Controls on a covered card that stay usable: channel link, avatar, ⋮ menu.
+  // Everything else on a covered card (anything that opens the video) is blocked.
+  const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="])'];
 
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
   const SKIP_SELECTOR = SKIP.join(", ");
@@ -162,6 +165,7 @@
     WATCH_LINK,
     SKIP,
     HOVER_PREVIEW,
+    SAFE_CONTROLS,
     findCards,
     cardFor,
     extractVideo,

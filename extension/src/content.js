@@ -1,10 +1,13 @@
 // Content script: finds recommendation cards, evaluates them against the
-// filters and applies the result. Phase 3: remove mode. Cover/reveal: Phase 4.
+// filters and applies the result (remove, or cover with a reveal label).
 //
-// Card state lives in data attributes we own (YouTube may rewrite `class`):
-//   data-tv-done   card has been processed (clears the pending/hidden state)
-//   data-tv-key    "id|title|channel" last evaluated, to detect card recycling
-//   data-tv-state  "removed" (Phase 4 adds "covered")
+// State lives in data attributes we own (YouTube may rewrite `class`):
+//   card  data-tv-done   processed (clears the pending/hidden state)
+//   card  data-tv-key    "id|title|channel" last evaluated, to detect recycling
+//   card  data-tv-state  "removed" | "covered"
+//   part  data-tv-cover  "thumbnail" | "title" | "channel" | "meta"
+//   html  data-tv-pending, data-tv-style, data-tv-no-preview, --tv-* variables
+// The only element we add is the hover label, div.tv-label, inside covered cards.
 "use strict";
 (function () {
   const TV = globalThis.TubeVeil;
@@ -18,6 +21,8 @@
 
   const NONE = { action: "none", parts: {}, labels: [] };
   const PENDING_FAILSAFE_MS = 3000;
+  const LABEL_CLASS = "tv-label";
+  const SAFE_SELECTOR = S.SAFE_CONTROLS.join(", ");
 
   const state = {
     cfg: null,
@@ -29,15 +34,26 @@
   };
   const addedQueue = new Set(); // nodes added to the page: look for cards inside
   const touchedQueue = new Set(); // nodes whose content changed: check their card
-  const sessionUnhidden = new Set(); // video ids unhidden this session (Phase 4)
+  const sessionUnhidden = new Set(); // video ids unhidden until this tab reloads
+  const results = new WeakMap(); // card -> { result, id } last applied
 
-  // --- 1. Pending style: hide cards until processed, so there is no flash. ---
-  const pendingStyle = document.createElement("style");
-  pendingStyle.id = "tubeveil-pending";
-  pendingStyle.textContent =
+  // --- 1. Generated styles (built from selectors.js, so no YouTube selector
+  // lives in content.css). Pending: hide cards until processed (no flash).
+  function addStyle(id, css) {
+    const el = document.createElement("style");
+    el.id = id;
+    el.textContent = css;
+    html.appendChild(el);
+  }
+  addStyle(
+    "tubeveil-pending",
     S.CARD_ROOTS.map((s) => "html[data-tv-pending] " + s + ":not([data-tv-done])").join(",\n") +
-    " { visibility: hidden !important; }";
-  html.appendChild(pendingStyle);
+      " { visibility: hidden !important; }"
+  );
+  addStyle(
+    "tubeveil-preview",
+    S.HOVER_PREVIEW.map((s) => "html[data-tv-no-preview] " + s).join(",\n") + " { display: none !important; }"
+  );
   html.setAttribute("data-tv-pending", "");
 
   // Never leave cards hidden if the config can't be loaded.
@@ -47,8 +63,16 @@
   function setConfig(raw) {
     state.cfg = C.normalizeConfig(raw);
     state.compiled = M.compileFilters(state.cfg.filters);
+    const style = state.cfg.style;
+    html.setAttribute("data-tv-style", style.type);
+    html.style.setProperty("--tv-blur", style.blurPx + "px");
+    html.style.setProperty("--tv-blur-text", Math.max(8, Math.round(style.blurPx * 0.6)) + "px");
+    html.style.setProperty("--tv-color", style.color);
     if (state.cfg.enabled) html.setAttribute("data-tv-pending", "");
-    else html.removeAttribute("data-tv-pending");
+    else {
+      html.removeAttribute("data-tv-pending");
+      html.removeAttribute("data-tv-no-preview");
+    }
   }
 
   function rescanAll(force) {
@@ -130,11 +154,18 @@
       }
       const video = S.extractVideo(card);
       const key = video ? video.id + "|" + video.title + "|" + video.channel : "";
-      if (!force && card.hasAttribute("data-tv-done") && card.getAttribute("data-tv-key") === key) return;
+      const sameKey = card.hasAttribute("data-tv-done") && card.getAttribute("data-tv-key") === key;
+      if (!force && sameKey) {
+        // Same video, but YouTube may have redrawn parts of the card or dropped
+        // our label: re-assert the cover (idempotent, no-op when intact).
+        const last = results.get(card);
+        if (last && last.result.action === "cover") applyCover(card, last.result, last.id);
+        return;
+      }
       card.setAttribute("data-tv-key", key);
 
       const result = video && !sessionUnhidden.has(video.id) ? M.evaluate(video, state.compiled) : NONE;
-      applyResult(card, result);
+      applyResult(card, result, video && video.id);
     } catch (e) {
       clearEffects(card);
       console.warn("[TubeVeil] could not process a card", e);
@@ -143,18 +174,137 @@
     }
   }
 
-  function applyResult(card, result) {
+  function applyResult(card, result, id) {
     if (result.action === "remove") {
-      card.setAttribute("data-tv-state", "removed");
-    } else {
-      // "none", and "cover" until Phase 4 implements it.
       clearEffects(card);
+      card.setAttribute("data-tv-state", "removed");
+    } else if (result.action === "cover") {
+      applyCover(card, result, id);
+    } else {
+      clearEffects(card);
+      return;
     }
+    results.set(card, { result, id });
+  }
+
+  function applyCover(card, result, id) {
+    if (card.getAttribute("data-tv-state") !== "covered") card.setAttribute("data-tv-state", "covered");
+
+    const found = S.findParts(card);
+    const wanted = new Set();
+    for (const name of M.PART_NAMES) {
+      if (!result.parts[name]) continue;
+      for (const el of found[name]) {
+        wanted.add(el);
+        if (el.getAttribute("data-tv-cover") !== name) el.setAttribute("data-tv-cover", name);
+      }
+    }
+    for (const el of card.querySelectorAll("[data-tv-cover]")) {
+      if (!wanted.has(el)) el.removeAttribute("data-tv-cover");
+    }
+    ensureLabel(card, result.labels, id);
+  }
+
+  function labelOf(card) {
+    for (const child of card.children) if (child.classList.contains(LABEL_CLASS)) return child;
+    return null;
+  }
+
+  function labelText(labels) {
+    return "Matched " + labels.map((l) => '"' + l + '"').join(", ") + " · ";
+  }
+
+  // Only touches the DOM when something differs, so our own mutations settle.
+  function ensureLabel(card, labels, id) {
+    const text = labelText(labels);
+    let label = labelOf(card);
+    if (!label) {
+      label = document.createElement("div");
+      label.className = LABEL_CLASS;
+      label.setAttribute("role", "button");
+      label.setAttribute("tabindex", "0");
+      const matched = document.createElement("span");
+      matched.className = "tv-label-matched";
+      const action = document.createElement("span");
+      action.className = "tv-label-action";
+      action.textContent = "Unhide?";
+      label.append(matched, action);
+      card.appendChild(label);
+    }
+    const matched = label.firstChild;
+    if (matched.textContent !== text) matched.textContent = text; // textContent: patterns are user data
+    if (label.getAttribute("data-tv-id") !== id) label.setAttribute("data-tv-id", id);
+    const title = "TubeVeil: click to show this video until the tab is reloaded";
+    if (label.title !== title) label.title = title;
   }
 
   function clearEffects(card) {
     card.removeAttribute("data-tv-state");
+    for (const el of card.querySelectorAll("[data-tv-cover]")) el.removeAttribute("data-tv-cover");
+    const label = labelOf(card);
+    if (label) label.remove();
+    results.delete(card);
   }
+
+  // --- 5. Reveal: clicking the label unhides that video for the session. ---
+  function unhide(label) {
+    const card = S.cardFor(label);
+    const id = label.getAttribute("data-tv-id");
+    if (!card || !id) return;
+    sessionUnhidden.add(id);
+    html.removeAttribute("data-tv-no-preview");
+    processCard(card, true);
+  }
+
+  // --- 6. Clicks on covered cards. Capture on window runs before YouTube's
+  // handlers. The label unhides; other controls that don't open the video
+  // (channel link, avatar, ⋮ menu) keep working; everything else is blocked.
+  function onClick(e) {
+    const t = e.target;
+    if (!t || t.nodeType !== 1) return;
+    const label = t.closest("." + LABEL_CLASS);
+    if (label) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.type === "click") unhide(label);
+      return;
+    }
+    const card = S.cardFor(t);
+    if (!card || card.getAttribute("data-tv-state") !== "covered") return;
+    const safe = t.closest(SAFE_SELECTOR);
+    if (safe && card.contains(safe) && !t.closest("[data-tv-cover]")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener("click", onClick, true);
+  window.addEventListener("auxclick", onClick, true); // middle-click "open in new tab"
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const t = e.target;
+      if ((e.key === "Enter" || e.key === " ") && t && t.nodeType === 1 && t.classList.contains(LABEL_CLASS)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        unhide(t);
+      }
+    },
+    true
+  );
+
+  // --- 7. Hover preview: suppress YouTube's inline preview over covered cards.
+  window.addEventListener(
+    "pointerover",
+    (e) => {
+      const t = e.target;
+      const card = t && t.nodeType === 1 ? S.cardFor(t) : null;
+      const covered = !!card && card.getAttribute("data-tv-state") === "covered";
+      if (covered !== html.hasAttribute("data-tv-no-preview")) {
+        if (covered) html.setAttribute("data-tv-no-preview", "");
+        else html.removeAttribute("data-tv-no-preview");
+      }
+    },
+    true
+  );
 
   // --- Observe ---
   const observer = new MutationObserver((mutations) => {

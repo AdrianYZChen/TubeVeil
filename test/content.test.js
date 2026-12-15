@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { JSDOM } = require("jsdom");
+const { JSDOM, VirtualConsole } = require("jsdom");
 const { fixture, pageBody, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
 
 const KEY = "tubeveil.config";
@@ -41,7 +41,13 @@ const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
 // `html` is the initial page; scripts run after it is parsed, then the full scan runs.
 async function setup(config, html = pageHtml()) {
-  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true });
+  // Silent console: jsdom logs "navigation not implemented" when a test click
+  // is allowed through to a link. Script errors still throw from w.eval.
+  const dom = new JSDOM(html, {
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    virtualConsole: new VirtualConsole(),
+  });
   const w = dom.window;
   w.chrome = fakeChrome(config);
   for (const src of SCRIPTS) w.eval(src);
@@ -206,10 +212,234 @@ test("yt-navigate-finish triggers a rescan", async () => {
   t.close();
 });
 
-test("cover filters do nothing yet (Phase 4), and invalid regex is ignored", async () => {
-  const t = await setup(cfg([f("surrounded", "reveal"), f("/(broken/")]));
+// ---------- Phase 4: cover + reveal ----------
+
+const covered = (card) => card.getAttribute("data-tv-state") === "covered";
+const coverMap = (card) =>
+  [...card.querySelectorAll("[data-tv-cover]")].map((el) => [el.tagName.toLowerCase(), el.getAttribute("data-tv-cover")]);
+const labelOf = (card) => [...card.children].find((c) => c.classList.contains("tv-label")) || null;
+
+function reveal(pattern, cover, extra = {}) {
+  return f(pattern, "reveal", { cover, ...extra });
+}
+
+function click(w, el, type = "click") {
+  // Returns true if TubeVeil (or anything) cancelled the click.
+  return !el.dispatchEvent(new w.MouseEvent(type, { bubbles: true, cancelable: true, button: type === "auxclick" ? 1 : 0 }));
+}
+
+test("reveal filter covers the default parts (thumbnail + title) and adds a label", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
   const home = t.card(HOME.id);
-  assert.ok(!removed(home));
+  assert.ok(covered(home));
+  assert.deepEqual(coverMap(home), [
+    ["yt-thumbnail-view-model", "thumbnail"],
+    ["h3", "title"],
+  ]);
+  const label = labelOf(home);
+  assert.ok(label);
+  assert.equal(label.textContent, 'Matched "surrounded" · Unhide?');
+  assert.equal(label.getAttribute("data-tv-id"), HOME.id);
+  assert.ok(!covered(t.card(SIDEBAR.id)));
+  assert.equal(labelOf(t.card(SIDEBAR.id)), null);
+  t.close();
+});
+
+test("each part can be covered on its own, on home and sidebar", async () => {
+  for (const part of ["thumbnail", "title", "channel", "meta"]) {
+    const only = { thumbnail: false, title: false, channel: false, meta: false, [part]: true };
+    const t = await setup(cfg([reveal("/./", only)])); // matches every video
+    for (const id of [HOME.id, SIDEBAR.id]) {
+      const card = t.card(id);
+      const parts = new Set(coverMap(card).map(([, p]) => p));
+      assert.deepEqual([...parts], [part], id + " " + part);
+    }
+    t.close();
+  }
+});
+
+test("multiple reveal filters: parts union and every matched keyword in the label", async () => {
+  const t = await setup(
+    cfg([
+      reveal("cia", { thumbnail: true, title: false, channel: false, meta: false }),
+      reveal("ladbible", { thumbnail: false, title: false, channel: true, meta: true }, { fields: ["channel"] }),
+    ])
+  );
+  const side = t.card(SIDEBAR.id);
+  assert.deepEqual(
+    coverMap(side).map(([, p]) => p).sort(),
+    ["channel", "channel", "meta", "thumbnail"] // channel = avatar + name
+  );
+  assert.equal(labelOf(side).textContent, 'Matched "cia", "ladbible" · Unhide?');
+  t.close();
+});
+
+test("remove beats reveal: no label, no covered parts", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal"), f("jubilee", "remove")]));
+  const home = t.card(HOME.id);
+  assert.ok(removed(home));
+  assert.equal(labelOf(home), null);
+  assert.deepEqual(coverMap(home), []);
+  t.close();
+});
+
+test("label text is plain text even for HTML-looking patterns", async () => {
+  const t = await setup(cfg([f("/<img src=x onerror=alert(1)>|surrounded/", "reveal")]));
+  const label = labelOf(t.card(HOME.id));
+  assert.equal(label.querySelector("img"), null);
+  assert.match(label.textContent, /<img src=x/);
+  t.close();
+});
+
+test("style settings land on <html>", async () => {
+  const t = await setup(cfg([], { style: { type: "solid", blurPx: 30, color: "#ff0000" } }));
+  const h = t.doc.documentElement;
+  assert.equal(h.getAttribute("data-tv-style"), "solid");
+  assert.equal(h.style.getPropertyValue("--tv-blur"), "30px");
+  assert.equal(h.style.getPropertyValue("--tv-blur-text"), "18px"); // 30 * 0.6
+  assert.equal(h.style.getPropertyValue("--tv-color"), "#ff0000");
+  await t.setConfig(cfg([], { style: { type: "blur", blurPx: 10 } }));
+  assert.equal(h.getAttribute("data-tv-style"), "blur");
+  assert.equal(h.style.getPropertyValue("--tv-blur-text"), "8px"); // max(8, 6)
+  t.close();
+});
+
+test("clicking the label unhides that video for the session", async () => {
+  const t = await setup(cfg([f("/./", "reveal")]));
+  const home = t.card(HOME.id);
+  const cancelled = click(t.w, labelOf(home).lastChild); // click the "Unhide?" span
+  assert.ok(cancelled, "label click must not reach YouTube");
+  assert.ok(!covered(home));
+  assert.equal(labelOf(home), null);
+  assert.deepEqual(coverMap(home), []);
+  assert.ok(covered(t.card(SIDEBAR.id)), "other videos stay covered");
+  t.close();
+});
+
+test("Enter on a focused label unhides too", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  labelOf(home).dispatchEvent(new t.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  assert.ok(!covered(home));
+  t.close();
+});
+
+function redraw(w, card, fixtureName) {
+  // YouTube re-rendering the card's insides (same video): fresh nodes, our marks gone.
+  const tmp = w.document.createElement("div");
+  tmp.innerHTML = fixture(fixtureName);
+  card.replaceChildren(...tmp.firstElementChild.childNodes);
+}
+
+test("YouTube redrawing a covered card: the cover is re-applied", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  redraw(t.w, home, "home-card.html");
+  assert.equal(labelOf(home), null); // gone right after the redraw...
+  await tick();
+  assert.ok(covered(home)); // ...and back after the next frame
+  assert.ok(labelOf(home));
+  assert.deepEqual(coverMap(home).map(([, p]) => p), ["thumbnail", "title"]);
+  t.close();
+});
+
+test("unhide survives redraw and recycling away and back", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  click(t.w, labelOf(home));
+  redraw(t.w, home, "home-card.html");
+  await tick();
+  assert.ok(!covered(home));
+
+  recycle(home, "OTHERVIDEO1", "Another Surrounded episode");
+  await tick();
+  assert.ok(covered(home), "a different video is still covered");
+  recycle(home, HOME.id, HOME.title);
+  await tick();
+  assert.ok(!covered(home), "the unhidden video stays unhidden");
+  t.close();
+});
+
+test("covered card: links to the video are blocked; channel, avatar and menu still work", async () => {
+  const t = await setup(cfg([f("/./", "reveal")]));
+  const home = t.card(HOME.id);
+  const thumbLink = home.querySelector("a.ytLockupViewModelContentImage");
+  const titleLink = home.querySelector("h3 a");
+  assert.ok(click(t.w, thumbLink), "thumbnail link blocked");
+  assert.ok(click(t.w, thumbLink.querySelector("img")), "thumbnail image blocked");
+  assert.ok(click(t.w, titleLink), "title link blocked");
+  assert.ok(click(t.w, thumbLink, "auxclick"), "middle-click blocked");
+  assert.ok(click(t.w, home), "card background blocked");
+
+  assert.ok(!click(t.w, home.querySelector('a[href="/@jubilee"]')), "channel link allowed");
+  assert.ok(!click(t.w, home.querySelector("button")), "menu button allowed");
+
+  // Covered channel: its controls are blocked too.
+  await t.setConfig(cfg([reveal("/./", { thumbnail: true, title: true, channel: true, meta: true })]));
+  assert.ok(click(t.w, home.querySelector('a[href="/@jubilee"]')), "covered channel link blocked");
+  assert.ok(click(t.w, home.querySelector('[role="button"][aria-label^="Go to channel"]')), "covered avatar blocked");
+  t.close();
+});
+
+test("clicks on uncovered cards are untouched", async () => {
+  const t = await setup(cfg([f("cia", "reveal")]));
+  const home = t.card(HOME.id);
+  assert.ok(!covered(home));
+  assert.ok(!click(t.w, home.querySelector("a.ytLockupViewModelContentImage")));
+  t.close();
+});
+
+test("hover preview is suppressed only over covered cards", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const h = t.doc.documentElement;
+  const style = t.doc.getElementById("tubeveil-preview");
+  assert.match(style.textContent, /html\[data-tv-no-preview\] ytd-video-preview/);
+
+  const over = (el) => el.dispatchEvent(new t.w.Event("pointerover", { bubbles: true }));
+  over(t.card(HOME.id).querySelector("img"));
+  assert.ok(h.hasAttribute("data-tv-no-preview"));
+  over(t.card(SIDEBAR.id).querySelector("img"));
+  assert.ok(!h.hasAttribute("data-tv-no-preview"));
+  over(t.card(HOME.id));
+  assert.ok(h.hasAttribute("data-tv-no-preview"));
+  over(t.doc.body);
+  assert.ok(!h.hasAttribute("data-tv-no-preview"));
+  t.close();
+});
+
+test("config change from cover to none, and master off, strip covers and labels", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  await t.setConfig(cfg([f("surrounded", "reveal", { enabled: false })]));
+  assert.ok(!covered(home));
+  assert.equal(labelOf(home), null);
+  assert.deepEqual(coverMap(home), []);
+
+  await t.setConfig(cfg([f("surrounded", "reveal")]));
+  assert.ok(covered(home));
+  await t.setConfig(cfg([f("surrounded", "reveal")], { enabled: false }));
+  assert.ok(!covered(home));
+  assert.equal(labelOf(home), null);
+  assert.deepEqual(coverMap(home), []);
+  t.close();
+});
+
+test("our own DOM changes settle: no endless mutation loop on covered cards", async () => {
+  const t = await setup(cfg([f("/./", "reveal")]));
+  await tick();
+  let mutations = 0;
+  const mo = new t.w.MutationObserver((list) => (mutations += list.length));
+  mo.observe(t.doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  await tick(200);
+  mo.disconnect();
+  assert.equal(mutations, 0);
+  t.close();
+});
+
+test("invalid regex is ignored", async () => {
+  const t = await setup(cfg([f("/(broken/", "reveal")]));
+  const home = t.card(HOME.id);
+  assert.ok(!covered(home));
   assert.ok(home.hasAttribute("data-tv-done"));
   t.close();
 });
