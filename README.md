@@ -60,7 +60,7 @@ Unhidden videos stay visible until the tab is closed or reloaded.
 
 ### Known limitations (v0.2)
 
-- Not filtered yet: the full-screen Shorts player.
+- Not filtered yet: the full-screen Shorts player, the clickable end-screen tiles shown during the last seconds of a video, the autoplay countdown, and some search blocks (being surveyed for v1.0).
 - Shorts cards have no channel name, so channel-only filters don't match Shorts.
 - Matching uses the title and channel name only (not descriptions).
 - Plain-text matching is substring matching: `cat` also matches "category".
