@@ -99,6 +99,27 @@ test("pending style hides unprocessed cards only while enabled", async () => {
   t.close();
 });
 
+test("pending style only targets outermost cards, so nested lockups never stay hidden", async () => {
+  const t = await setup(cfg([]));
+  // The rule's selectors, without the html[data-tv-pending] prefix.
+  const css = t.doc.getElementById("tubeveil-pending").textContent;
+  const selector = css
+    .slice(0, css.indexOf("{"))
+    .split(",\n")
+    .map((s) => s.trim().replace(/^html\[data-tv-pending\] /, ""))
+    .join(", ");
+  // After processing nothing is pending, including the lockup inside the home card.
+  assert.equal(t.doc.querySelectorAll(selector).length, 0);
+  assert.ok(t.doc.querySelector("ytd-rich-item-renderer yt-lockup-view-model:not([data-tv-done])"));
+  // Before processing, exactly the outermost cards are pending.
+  for (const el of t.doc.querySelectorAll("[data-tv-done]")) el.removeAttribute("data-tv-done");
+  const pending = [...t.doc.querySelectorAll(selector)];
+  const outer = t.w.TubeVeil.selectors.findCards(t.doc);
+  assert.equal(pending.length, outer.length);
+  assert.ok(pending.every((el, i) => el === outer[i]));
+  t.close();
+});
+
 test("cards added later (infinite scroll, SPA render) are processed", async () => {
   const empty = "<!DOCTYPE html><html><head></head><body></body></html>";
   const t = await setup(cfg([f("surrounded")]), empty);

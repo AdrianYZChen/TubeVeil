@@ -312,3 +312,15 @@ test("search result with an AI Summary box: the box is covered with the title", 
   const all = Object.values(parts).flat();
   for (const a of all) for (const b of all) if (a !== b) assert.ok(!a.contains(b), "nested parts");
 });
+
+test("fallback: a lockup outside every known card (e.g. a search playlist) is a card", () => {
+  const doc = new JSDOM(
+    "<ytd-search><ytd-item-section-renderer><div id='contents'>" + fixture("sidebar-card.html") + "</div></ytd-item-section-renderer></ytd-search>"
+  ).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].tagName.toLowerCase(), "yt-lockup-view-model");
+  assert.deepEqual(extractVideo(cards[0]), SIDEBAR);
+  const parts = findParts(cards[0]);
+  for (const name of ["thumbnail", "title", "channel", "meta"]) assert.ok(parts[name].length > 0, name);
+});

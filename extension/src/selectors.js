@@ -50,6 +50,10 @@
     WATCH_CARD_ITEM,
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
     "ytd-compact-video-renderer", // LEGACY sidebar
+    // Fallback: any other lockup (YouTube's newer card layout) not inside a
+    // card above, so pages moving to it (search, channel pages, playlists and
+    // Mixes) keep being filtered. Nested lockups belong to their outer card.
+    "yt-lockup-view-model",
   ];
 
   // Cover targets. Every selector is applied and the matches are combined
@@ -125,6 +129,8 @@
   const SEARCH_SIDE_PANELS = [WATCH_CARD];
 
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
+  // Matches only outermost cards, like findCards (for generated CSS).
+  const OUTER_CARD_SUFFIX = ":not(:is(" + CARD_SELECTOR + ") *)";
   const SKIP_SELECTOR = SKIP.join(", ");
 
   // Which page a URL is, by path. Surfaces with a switch in the options:
@@ -282,6 +288,7 @@
   const api = {
     CARD_ROOTS,
     CARD_SELECTOR,
+    OUTER_CARD_SUFFIX,
     PARTS,
     TEXT_SOURCES,
     WATCH_LINK,

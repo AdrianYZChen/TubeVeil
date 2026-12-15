@@ -73,9 +73,11 @@
     el.textContent = css;
     html.appendChild(el);
   }
+  // Outermost cards only: a nested card root (e.g. the lockup inside a home
+  // grid item) is never processed itself, so it must not wait for data-tv-done.
   addStyle(
     "tubeveil-pending",
-    S.CARD_ROOTS.map((s) => "html[data-tv-pending] " + s + ":not([data-tv-done])").join(",\n") +
+    S.CARD_ROOTS.map((s) => "html[data-tv-pending] " + s + ":not([data-tv-done])" + S.OUTER_CARD_SUFFIX).join(",\n") +
       " { visibility: hidden !important; }"
   );
   addStyle(
