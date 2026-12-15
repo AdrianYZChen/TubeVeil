@@ -5,7 +5,9 @@
   --text: #18181b;
   --muted: #64646e;
   --line: #e2e2e6;
-  --accent: #ff0033; /* main colour, rgb(255, 0, 51) */
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51): switches, sliders, borders */
+  --accent-strong: #d6002b; /* behind white text (5.4:1) */
+  --accent-text: #d6002b; /* accent-coloured text on light backgrounds */
   --accent-soft: #fdecec;
   --ok: #1b7f3b;
   --error: #c62828;
@@ -22,6 +24,8 @@
     --muted: #a0a0aa;
     --line: #2e2e33;
     --accent: #ff0033;
+    --accent-strong: #d6002b;
+    --accent-text: #ff5c77; /* on dark backgrounds */
     --accent-soft: #3a1e1e;
     --ok: #4cc26e;
     --error: #ff6b66;
@@ -101,7 +105,7 @@ button {
   border-radius: 8px;
   border: 1px solid transparent;
   padding: 6px 14px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
   font-weight: 600;
 }
@@ -229,8 +233,8 @@ code {
   font-size: 13px;
 }
 .pill.none { background: var(--bg); border: 1px solid var(--line); }
-.pill.cover { background: var(--accent-soft); color: var(--accent); }
-.pill.remove { background: var(--accent); color: #fff; }
+.pill.cover { background: var(--accent-soft); color: var(--accent-text); }
+.pill.remove { background: var(--accent-strong); color: #fff; }
 .detail { font-size: 13px; }
 .detail.warn { color: var(--error); }
 
@@ -258,7 +262,7 @@ button.secondary:hover { border-color: var(--accent); }
   background: none;
   border: 0;
   padding: 0 2px;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 

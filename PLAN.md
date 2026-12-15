@@ -259,7 +259,9 @@ Decided with the user 2026-12-16. Same working agreements; still no new permissi
 | F | **Search widget survey**: playlist and Mix results, movie results, shelves ("People also watched", "Latest from", "For you", "Top news"), "Searches related to", podcast/episode shelves. Confirm which are already filtered; add the rest. | Survey tables + fixtures (`search-*.html`) | One fixture test per block; manual. |
 | G | **Release**: version 1.0.0, README known-limitations update, manual QA pass (below), tag `v1.0.0`, merge to `main`. | QA pass | `npm test`, `npm run pack`. |
 
-**Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E done: end wall (`endscreen-wall.html`; the same tiles serve the fullscreen grid), in-video end-screen elements (`endscreen-cards.html`, no channel name) and the autoplay countdown (`endscreen-autonav.html`); needs a Chrome check. F waits for the survey. Main colour changed to `#ff0033` (user, 2026-12-16).
+**Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E done: end wall (`endscreen-wall.html`; the same tiles serve the fullscreen grid), in-video end-screen elements (`endscreen-cards.html`, no channel name) and the autoplay countdown (`endscreen-autonav.html`); needs a Chrome check. F waits for the survey. Main colour changed to `#ff0033` (user, 2026-12-16). Buttons with white text use `#d6002b` (contrast 5.4:1), accent text `#d6002b` light / `#ff5c77` dark (user, 2026-12-16).
+
+**Decided (2026-12-16): stop autoplay into filtered videos.** When the autoplay countdown's video is covered or removed, TubeVeil clicks the player's own Cancel button (once per countdown) so the filtered video doesn't start. Needs a fixture of the whole countdown overlay (Cancel button, and how "showing" is marked) before writing selectors.
 
 ### Store checklist (user)
 

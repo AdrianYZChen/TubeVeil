@@ -5,7 +5,9 @@
   --muted: #64646e;
   --line: #e2e2e6;
   --tile: #f6f6f7;
-  --accent: #ff0033; /* main colour, rgb(255, 0, 51) */
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51): switches, sliders, borders */
+  --accent-strong: #d6002b; /* behind white text (5.4:1) */
+  --accent-text: #d6002b; /* accent-coloured text on light backgrounds */
   --focus: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
@@ -16,6 +18,8 @@
     --line: #2e2e33;
     --tile: #141416;
     --accent: #ff0033;
+    --accent-strong: #d6002b;
+    --accent-text: #ff5c77; /* on dark backgrounds */
     --focus: #6aa0ff;
   }
 }
@@ -79,7 +83,7 @@ button.primary {
   border: 0;
   border-radius: 8px;
   padding: 8px 12px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
 }
 button.secondary {
