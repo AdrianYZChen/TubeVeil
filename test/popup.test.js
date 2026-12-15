@@ -131,3 +131,20 @@ test("Open options opens the options page and closes the popup", async () => {
   assert.ok(t.closed());
   t.close();
 });
+
+test("names the page in view, and says when its switch is off", async () => {
+  const t = await setup(cfg(), { answer: async () => ({ covered: 2, removed: 0, enabled: true, surface: "upnext", surfaceOn: true }) });
+  assert.equal(t.$("surface").textContent, "Up next");
+  assert.ok(t.shown("counts"));
+  t.close();
+
+  const t2 = await setup(cfg(), { answer: async () => ({ covered: 0, removed: 0, enabled: true, surface: "search", surfaceOn: false }) });
+  assert.ok(!t2.shown("counts"));
+  assert.match(t2.$("tab-message").textContent, /off for Search results/);
+  t2.close();
+
+  const t3 = await setup(cfg(), { answer: async () => ({ covered: 0, removed: 0, enabled: true, surface: "other", surfaceOn: true }) });
+  assert.equal(t3.$("surface").textContent, "");
+  assert.ok(t3.shown("counts"));
+  t3.close();
+});

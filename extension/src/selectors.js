@@ -77,6 +77,27 @@
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
   const SKIP_SELECTOR = SKIP.join(", ");
 
+  // Which page a URL is, by path. Surfaces with a switch in the options:
+  // home, upnext (watch page sidebar), search, subs (Subscriptions feed and
+  // channel pages). Any other page is "other" and is always filtered.
+  const SURFACE_PATHS = [
+    ["home", /^\/$/],
+    ["upnext", /^\/watch$/],
+    ["search", /^\/results$/],
+    ["subs", /^\/(feed\/subscriptions|@[^/]+|channel\/|c\/|user\/)/],
+  ];
+
+  function surfaceFor(url) {
+    let path;
+    try {
+      path = new URL(url, "https://www.youtube.com").pathname;
+    } catch (_) {
+      return "other";
+    }
+    for (const [name, re] of SURFACE_PATHS) if (re.test(path)) return name;
+    return "other";
+  }
+
   function cleanText(s) {
     return (s || "").replace(/\s+/g, " ").trim();
   }
@@ -174,6 +195,7 @@
     SKIP,
     HOVER_PREVIEW,
     SAFE_CONTROLS,
+    surfaceFor,
     findCards,
     cardFor,
     videoIdFromHref,

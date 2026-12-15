@@ -44,6 +44,9 @@ body {
   letter-spacing: 0.05em;
   color: var(--muted);
 }
+.surface { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.surface::before { content: "· "; }
+.surface:empty { display: none; }
 .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .count {
   background: var(--tile);

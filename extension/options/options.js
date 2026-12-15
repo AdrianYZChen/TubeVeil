@@ -14,6 +14,7 @@
     blurPx: $("blurPx"),
     blurOut: $("blurOut"),
     color: $("color"),
+    surfaces: [...document.querySelectorAll("[data-surface]")],
     addForm: $("add-form"),
     addPattern: $("add-pattern"),
     addError: $("add-error"),
@@ -96,7 +97,15 @@
     ui.blurPx.value = String(cfg.style.blurPx);
     ui.blurOut.textContent = cfg.style.blurPx + " px";
     ui.color.value = cfg.style.color.toLowerCase();
+    for (const box of ui.surfaces) box.checked = cfg.surfaces[box.dataset.surface] !== false;
     document.body.classList.toggle("is-off", !cfg.enabled);
+  }
+
+  for (const box of ui.surfaces) {
+    box.addEventListener("change", () => {
+      cfg.surfaces[box.dataset.surface] = box.checked;
+      changed();
+    });
   }
 
   ui.enabled.addEventListener("change", () => {

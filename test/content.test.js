@@ -21,13 +21,15 @@ after(() => openWindows.forEach((w) => w.close()));
 const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
 // `html` is the initial page; scripts run after it is parsed, then the full scan runs.
-async function setup(config, html = pageHtml()) {
+// `url` sets the page address (which decides the surface); default about:blank = "other".
+async function setup(config, html = pageHtml(), url) {
   // Silent console: jsdom logs "navigation not implemented" when a test click
   // is allowed through to a link. Script errors still throw from w.eval.
   const dom = new JSDOM(html, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
     virtualConsole: new VirtualConsole(),
+    ...(url ? { url } : {}),
   });
   const w = dom.window;
   openWindows.push(w);
@@ -548,7 +550,7 @@ test("popup counts: covered and removed cards on the page in view", async () => 
   const t = await setup(cfg([f("surrounded", "reveal"), f("cia", "remove")]));
   assert.deepEqual(
     JSON.parse(JSON.stringify(await t.w.chrome._deliver({ type: "tubeveil:counts" }))),
-    { covered: 1, removed: 1, enabled: true }
+    { covered: 1, removed: 1, enabled: true, surface: "other", surfaceOn: true }
   );
   // YouTube keeps the previous page in the DOM with `hidden`: not counted.
   t.doc.querySelector("ytd-rich-grid-renderer").setAttribute("hidden", "");
@@ -569,5 +571,60 @@ test("a label removed by the page is restored", async () => {
   label.remove();
   await tick();
   assert.ok([...home.children].some((c) => c.classList.contains("tv-label")));
+  t.close();
+});
+
+// ---------- v0.2: per-surface switches ----------
+
+const YT = "https://www.youtube.com";
+
+test("surface switch off: cards on that page are left alone, other pages still filter", async () => {
+  const filters = [f("surrounded"), f("cia officer", "reveal")];
+  const off = { home: false };
+  const t = await setup(cfg(filters, { surfaces: off }), pageHtml(), YT + "/");
+  assert.ok(!removed(t.card(HOME.id)));
+  assert.ok(!covered(t.card(SIDEBAR.id)), "whole page is off, whatever the card type");
+  for (const c of t.w.TubeVeil.selectors.findCards(t.doc)) assert.ok(c.hasAttribute("data-tv-done"));
+  t.close();
+
+  const t2 = await setup(cfg(filters, { surfaces: off }), pageHtml(), YT + "/watch?v=abc");
+  assert.ok(removed(t2.card(HOME.id)));
+  assert.ok(covered(t2.card(SIDEBAR.id)));
+  t2.close();
+});
+
+test("surface switch changes apply live", async () => {
+  const filters = [f("cia officer", "reveal")];
+  const t = await setup(cfg(filters), pageHtml(), YT + "/watch?v=abc");
+  const side = t.card(SIDEBAR.id);
+  assert.ok(covered(side));
+  await t.setConfig(cfg(filters, { surfaces: { upnext: false } }));
+  assert.ok(!covered(side));
+  assert.equal(labelOf(side), null);
+  await t.setConfig(cfg(filters));
+  assert.ok(covered(side));
+  t.close();
+});
+
+test("SPA navigation to a page that is switched off re-evaluates every card", async () => {
+  const t = await setup(cfg([f("surrounded")], { surfaces: { subs: false } }), pageHtml(), YT + "/");
+  const home = t.card(HOME.id);
+  assert.ok(removed(home));
+  t.w.history.pushState({}, "", "/feed/subscriptions");
+  home.dispatchEvent(new t.w.CustomEvent("yt-navigate-finish", { bubbles: true }));
+  await tick();
+  assert.ok(!removed(home));
+  t.w.history.pushState({}, "", "/");
+  home.dispatchEvent(new t.w.CustomEvent("yt-navigate-finish", { bubbles: true }));
+  await tick();
+  assert.ok(removed(home));
+  t.close();
+});
+
+test("popup counts report the page and whether its switch is on", async () => {
+  const t = await setup(cfg([], { surfaces: { search: false } }), pageHtml(), YT + "/results?search_query=x");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.equal(n.surface, "search");
+  assert.equal(n.surfaceOn, false);
   t.close();
 });

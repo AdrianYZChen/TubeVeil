@@ -150,6 +150,9 @@ input.switch:checked::after { transform: translateX(14px); }
 .style-row legend { float: left; margin-right: 6px; font-weight: 600; padding: 0; }
 .choice { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 
+.surfaces { border: 0; padding: 0; margin: 16px 0 6px; display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+.surfaces legend { float: left; margin-right: 8px; font-weight: 600; padding: 0; }
+
 .style-controls { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-top: 8px; }
 .inline { display: inline-flex; gap: 10px; align-items: center; }
 .inline output { min-width: 3.5em; color: var(--muted); font-variant-numeric: tabular-nums; }

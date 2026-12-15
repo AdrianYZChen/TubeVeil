@@ -17,6 +17,7 @@ const DEFAULTS = {
   version: 1,
   enabled: true,
   style: { blurPx: 14, color: "#1f1f1f" },
+  surfaces: { home: true, upnext: true, search: true, subs: true, shorts: true },
   filters: [],
 };
 
@@ -46,6 +47,7 @@ test("normalizeConfig fixes bad global fields", () => {
   const c = normalizeConfig({
     enabled: "yes",
     style: { blurPx: "abc", color: "red" },
+    surfaces: { home: "no", upnext: 0, bogus: false },
     filters: "nope",
   });
   assert.deepEqual(c, DEFAULTS);
@@ -229,4 +231,17 @@ test("saveConfig refuses an oversized config without writing", async () => {
   const filters = Array.from({ length: 300 }, (_, i) => ({ pattern: "a much longer keyword phrase " + i }));
   await assert.rejects(saveConfig({ filters }, area), (e) => /quota/i.test(e.message) && e.bytes > QUOTA_BYTES_PER_ITEM);
   assert.equal(wrote, false);
+});
+
+test("surface switches: normalised, round-trip compactly, missing means on", () => {
+  const off = normalizeConfig({ surfaces: { search: false, shorts: false, extra: false } });
+  assert.deepEqual(off.surfaces, { home: true, upnext: true, search: false, subs: true, shorts: false });
+  const stored = JSON.parse(JSON.stringify(encodeConfig(off)));
+  assert.equal(stored.s, 4 | 16);
+  assert.deepEqual(normalizeConfig(stored).surfaces, off.surfaces);
+  // A v0.1 compact config has no `s`: every surface stays on.
+  const v01 = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", f: [] });
+  assert.deepEqual(v01.surfaces, DEFAULTS.surfaces);
+  const garbage = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", s: "x", f: [] });
+  assert.deepEqual(garbage.surfaces, DEFAULTS.surfaces);
 });

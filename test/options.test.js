@@ -350,3 +350,16 @@ test("saves use the compact stored format", async () => {
   assert.equal(raw.f[2][1], "minecraft");
   t.close();
 });
+
+test("surface switches render and save", async () => {
+  const t = await setup({ ...sample, surfaces: { search: false } });
+  const box = (name) => t.doc.querySelector('[data-surface="' + name + '"]');
+  assert.equal(box("home").checked, true);
+  assert.equal(box("search").checked, false);
+  t.toggle(box("shorts"));
+  t.toggle(box("search"));
+  await tick(SAVE_WAIT);
+  assert.deepEqual(t.stored().surfaces, { home: true, upnext: true, search: true, subs: true, shorts: false });
+  assert.equal(t.raw().s, 16);
+  t.close();
+});

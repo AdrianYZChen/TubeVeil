@@ -28,11 +28,22 @@
   const state = {
     cfg: null,
     compiled: [],
+    surface: "other", // page the cards were last processed for (set below)
     ready: false,
     fullScan: false,
     force: false,
     scheduled: false,
   };
+  // The page in view, from its address. Never throws (a closed window has none).
+  function currentSurface() {
+    try {
+      return S.surfaceFor(location.href);
+    } catch (_) {
+      return state.surface;
+    }
+  }
+  state.surface = currentSurface();
+
   const addedQueue = new Set(); // nodes added to the page: look for cards inside
   const touchedQueue = new Set(); // nodes whose content changed: check their card
   const sessionUnhidden = new Set(); // video ids unhidden until this tab reloads
@@ -129,6 +140,14 @@
   function flush() {
     state.scheduled = false;
     if (!state.ready) return; // queues are kept; the first full scan covers them
+    // YouTube can render the next page before yt-navigate-finish fires, so the
+    // page is checked on every flush; a new page re-evaluates every card.
+    const surface = currentSurface();
+    if (surface !== state.surface) {
+      state.surface = surface;
+      state.fullScan = true;
+      state.force = true;
+    }
     const enabled = state.cfg.enabled;
     const fullScan = state.fullScan;
     const force = state.force;
@@ -145,6 +164,15 @@
   }
 
   // --- 4. Apply ---
+  // Is filtering switched on for this page (and for Shorts, if it is one)?
+  function surfaceOn(surface) {
+    return surface === "other" || state.cfg.surfaces[surface] !== false;
+  }
+  function activeFor(video) {
+    if (!surfaceOn(state.surface)) return false;
+    return !(video && video.kind === "short" && !state.cfg.surfaces.shorts);
+  }
+
   function processCard(card, force) {
     try {
       if (!state.cfg.enabled) {
@@ -164,7 +192,8 @@
       }
       card.setAttribute("data-tv-key", key);
 
-      const result = video && !sessionUnhidden.has(video.id) ? M.evaluate(video, state.compiled) : NONE;
+      const result =
+        video && activeFor(video) && !sessionUnhidden.has(video.id) ? M.evaluate(video, state.compiled) : NONE;
       applyResult(card, result, video && video.id);
     } catch (e) {
       clearEffects(card);
@@ -411,7 +440,14 @@
   try {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg && msg.type === "tubeveil:counts") {
-        sendResponse(Object.assign(counts(), { enabled: !!(state.cfg && state.cfg.enabled) }));
+        const surface = currentSurface();
+        sendResponse(
+          Object.assign(counts(), {
+            enabled: !!(state.cfg && state.cfg.enabled),
+            surface,
+            surfaceOn: !!state.cfg && surfaceOn(surface),
+          })
+        );
       }
     });
   } catch (_) {

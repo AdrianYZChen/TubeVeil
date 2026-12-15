@@ -10,6 +10,9 @@
   const MODES = ["reveal", "remove"];
   const STYLE_TYPES = ["blur", "solid"];
   const PART_NAMES = ["thumbnail", "title", "channel", "meta"];
+  // Where filters apply, each with its own switch. Pages are told apart by
+  // address (see selectors.surfaceFor); "shorts" covers Shorts cards anywhere.
+  const SURFACES = ["home", "upnext", "search", "subs", "shorts"];
   const BLUR_MIN = 4;
   const BLUR_MAX = 30;
   const COLOR_RE = /^#[0-9a-f]{6}$/i;
@@ -19,6 +22,7 @@
     enabled: true,
     // Shared by all filters; each filter picks blur or solid (filter.style).
     style: Object.freeze({ blurPx: 14, color: "#1f1f1f" }),
+    surfaces: Object.freeze({ home: true, upnext: true, search: true, subs: true, shorts: true }),
     filters: Object.freeze([]),
   });
 
@@ -88,7 +92,9 @@
   // chrome.storage.sync allows 8 KB per item. The in-memory config above costs
   // ~170 bytes per filter as JSON; stored compactly a filter is
   // [id, pattern, bits] (~25 bytes + pattern), so a few hundred fit.
-  //   stored = { v: 2, on: 0|1, b: blurPx, c: color, f: [[id, pattern, bits], ...] }
+  //   stored = { v: 2, on: 0|1, b: blurPx, c: color, s: offSurfaces, f: [[id, pattern, bits], ...] }
+  // `s` is a bitmask of surfaces switched OFF (SURFACE_BITS), so a missing `s`
+  // (configs saved by v0.1) means every surface is on.
   const STORED_VERSION = 2;
   const QUOTA_BYTES_PER_ITEM = 8192; // chrome.storage.sync.QUOTA_BYTES_PER_ITEM
   const BITS = {
@@ -102,6 +108,8 @@
     solid: 128,
     disabled: 256,
   };
+
+  const SURFACE_BITS = { home: 1, upnext: 2, search: 4, subs: 8, shorts: 16 };
 
   function encodeFilter(f) {
     let b = 0;
@@ -136,7 +144,9 @@
   // In-memory config -> what goes into storage.
   function encodeConfig(cfg) {
     const c = normalizeConfig(cfg);
-    return { v: STORED_VERSION, on: c.enabled ? 1 : 0, b: c.style.blurPx, c: c.style.color, f: c.filters.map(encodeFilter) };
+    let off = 0;
+    for (const name of SURFACES) if (!c.surfaces[name]) off |= SURFACE_BITS[name];
+    return { v: STORED_VERSION, on: c.enabled ? 1 : 0, b: c.style.blurPx, c: c.style.color, s: off, f: c.filters.map(encodeFilter) };
   }
 
   // Stored value (compact, or the older plain-object form) -> plain object.
@@ -145,8 +155,16 @@
     return {
       enabled: raw.on !== 0,
       style: { blurPx: raw.b, color: raw.c },
+      surfaces: decodeSurfaces(raw.s),
       filters: Array.isArray(raw.f) ? raw.f.map(decodeFilter) : [],
     };
+  }
+
+  function decodeSurfaces(off) {
+    const bits = Number.isInteger(off) ? off : 0;
+    const surfaces = {};
+    for (const name of SURFACES) surfaces[name] = !(bits & SURFACE_BITS[name]);
+    return surfaces;
   }
 
   function utf8Length(str) {
@@ -185,6 +203,10 @@
         }
       }
 
+      const rawSurfaces = isObject(src.surfaces) ? src.surfaces : {};
+      const surfaces = {};
+      for (const name of SURFACES) surfaces[name] = typeof rawSurfaces[name] === "boolean" ? rawSurfaces[name] : true;
+
       return {
         version: CONFIG_VERSION,
         enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_CONFIG.enabled,
@@ -192,6 +214,7 @@
           blurPx,
           color: typeof style.color === "string" && COLOR_RE.test(style.color) ? style.color : d.color,
         },
+        surfaces,
         filters,
       };
     } catch (_) {
@@ -230,6 +253,7 @@
   const api = {
     STORAGE_KEY,
     DEFAULT_CONFIG,
+    SURFACES,
     BLUR_MIN,
     BLUR_MAX,
     QUOTA_BYTES_PER_ITEM,

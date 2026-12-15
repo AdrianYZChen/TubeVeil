@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
-const { findCards, cardFor, extractVideo, findParts } = require("../extension/src/selectors.js");
+const { findCards, cardFor, extractVideo, findParts, surfaceFor } = require("../extension/src/selectors.js");
 const { fixture, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
 
 function buildPage() {
@@ -148,4 +148,24 @@ test("recycled card: extractVideo reflects the new video", () => {
   for (const a of card.querySelectorAll('a[href*="/watch?v="]')) a.setAttribute("href", "/watch?v=NEWVIDEO123");
   card.querySelector(".ytLockupMetadataViewModelTitle span").textContent = "A different video";
   assert.deepEqual(extractVideo(card), { id: "NEWVIDEO123", title: "A different video", channel: "Jubilee" });
+});
+
+test("surfaceFor tells pages apart by address", () => {
+  const cases = {
+    "https://www.youtube.com/": "home",
+    "https://www.youtube.com/?bp=x": "home",
+    "https://www.youtube.com/watch?v=abc&list=PL1": "upnext",
+    "https://www.youtube.com/results?search_query=elden+ring": "search",
+    "https://www.youtube.com/feed/subscriptions": "subs",
+    "https://www.youtube.com/@Jubilee/videos": "subs",
+    "https://www.youtube.com/channel/UC123": "subs",
+    "https://www.youtube.com/c/foo": "subs",
+    "https://www.youtube.com/user/foo/videos": "subs",
+    "https://www.youtube.com/feed/history": "other",
+    "https://www.youtube.com/shorts/abc": "other",
+    "https://www.youtube.com/watchlater": "other",
+    "about:blank": "other",
+    "not a url :::": "other",
+  };
+  for (const [url, want] of Object.entries(cases)) assert.equal(surfaceFor(url), want, url);
 });

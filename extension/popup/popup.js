@@ -4,6 +4,7 @@
   const C = globalThis.TubeVeil.config;
   const REFRESH_MS = 1000;
   const YOUTUBE_URL = /^https:\/\/www\.youtube\.com\//;
+  const SURFACE_NAMES = { home: "Home", upnext: "Up next", search: "Search results", subs: "Subscriptions & channels" };
 
   const $ = (id) => document.getElementById(id);
   const ui = {
@@ -12,6 +13,7 @@
     covered: $("covered"),
     removed: $("removed"),
     message: $("tab-message"),
+    surface: $("surface"),
     summary: $("filters-summary"),
     openOptions: $("open-options"),
   };
@@ -31,6 +33,7 @@
   }
 
   function showMessage(text) {
+    ui.surface.textContent = "";
     ui.counts.hidden = true;
     ui.message.hidden = false;
     ui.message.textContent = text;
@@ -55,6 +58,11 @@
     try {
       const n = await chrome.tabs.sendMessage(tab.id, { type: "tubeveil:counts" });
       if (!n) throw new Error("no answer");
+      ui.surface.textContent = SURFACE_NAMES[n.surface] || "";
+      if (n.surfaceOn === false) {
+        showMessage("Filtering is off for " + SURFACE_NAMES[n.surface] + ". Turn it on in Options.");
+        return;
+      }
       ui.covered.textContent = String(n.covered);
       ui.removed.textContent = String(n.removed);
       ui.message.hidden = true;
