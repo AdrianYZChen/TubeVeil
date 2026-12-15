@@ -983,3 +983,64 @@ test("end-screen element and autoplay countdown: covered, positioned by the play
   assert.ok(removed(t.card("yllmbotPAXA")));
   t.close();
 });
+
+// A watch page whose player holds the autoplay overlay (counting down or not).
+function autoplayPage(name) {
+  return pageHtml().replace("</body>", "<ytd-player><div id='movie_player'>" + fixture(name) + "</div></ytd-player></body>");
+}
+function countCancels(t) {
+  const button = t.doc.querySelector(".ytp-autonav-endscreen-upnext-cancel-button");
+  const n = { clicks: 0 };
+  button.addEventListener("click", () => n.clicks++);
+  return n;
+}
+
+test("autoplay into a filtered video is cancelled once the countdown starts, once", async () => {
+  const t = await setup(cfg([f("ezra klein", "reveal")]), autoplayPage("endscreen-autonav-hidden.html"), YT + "/watch?v=abc");
+  const n = countCancels(t);
+  assert.equal(t.card("IFFUOrW30rc").getAttribute("data-tv-state"), "covered");
+  assert.equal(n.clicks, 0, "not counting down: nothing to cancel");
+  // The countdown starts: YouTube rewrites the header.
+  const header = t.doc.querySelector(".ytp-autonav-endscreen-upnext-header");
+  header.innerHTML = 'Up next in <span class="ytp-autonav-endscreen-upnext-header-countdown-number">8</span>';
+  await tick();
+  assert.equal(n.clicks, 1);
+  header.querySelector("span").textContent = "7";
+  await tick();
+  assert.equal(n.clicks, 1, "one click per countdown");
+  t.close();
+});
+
+test("autoplay into an unfiltered or unhidden video is left alone", async () => {
+  const t = await setup(cfg([f("something else", "reveal")]), autoplayPage("endscreen-autonav-full.html"), YT + "/watch?v=abc");
+  const n = countCancels(t);
+  t.card("IFFUOrW30rc").querySelector(".ytp-autonav-endscreen-upnext-header-countdown-number").textContent = "7";
+  await tick();
+  assert.equal(n.clicks, 0);
+  t.close();
+
+  const r = await setup(cfg([f("ezra klein", "remove")]), autoplayPage("endscreen-autonav-full.html"), YT + "/watch?v=abc");
+  assert.ok(removed(r.card("IFFUOrW30rc")), "remove filter: cancelled at startup too");
+  r.close();
+});
+
+test("Unhide works when YouTube stacks a transparent link over the label (end-screen element)", async () => {
+  const t = await setup(cfg([f("marcos ceifeiro", "reveal")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce = t.card("IACptoEoVko");
+  const overlay = ce.querySelector("a.ytp-ce-covering-overlay");
+  const label = ce.querySelector(".tv-label");
+  t.doc.elementsFromPoint = () => [overlay, label.firstChild, label, ce, t.doc.body];
+  const ev = new t.w.MouseEvent("click", { bubbles: true, cancelable: true, clientX: 30, clientY: 280 });
+  assert.equal(overlay.dispatchEvent(ev), false, "the link itself never opens");
+  await tick();
+  assert.ok(!ce.hasAttribute("data-tv-state"), "unhidden");
+  // Without a label under the pointer, the overlay click is just blocked.
+  const other = await setup(cfg([f("marcos ceifeiro", "reveal")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce2 = other.card("IACptoEoVko");
+  other.doc.elementsFromPoint = () => [ce2.querySelector("a"), ce2, other.doc.body];
+  assert.ok(click(other.w, ce2.querySelector("a")));
+  await tick();
+  assert.equal(ce2.getAttribute("data-tv-state"), "covered");
+  t.close();
+  other.close();
+});

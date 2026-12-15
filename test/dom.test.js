@@ -402,3 +402,15 @@ test("autoplay countdown: id, title, author; parts", () => {
   const all = Object.values(parts).flat();
   assert.ok(!all.some((el) => el.contains(card.querySelector(".ytp-autonav-endscreen-upnext-header"))));
 });
+
+test("autoplay: the Cancel button is found only while the countdown runs", () => {
+  const { autoplayCancelFor } = require("../extension/src/selectors.js");
+  const full = new JSDOM(fixture("endscreen-autonav-full.html")).window.document;
+  const [card] = findCards(full.body);
+  assert.equal(extractVideo(card).id, "IFFUOrW30rc");
+  assert.equal(autoplayCancelFor(card).getAttribute("aria-label"), "Cancel autoplay");
+  const hidden = new JSDOM(fixture("endscreen-autonav-hidden.html")).window.document;
+  assert.equal(autoplayCancelFor(findCards(hidden.body)[0]), null);
+  // Other cards never have one.
+  assert.equal(autoplayCancelFor(findCards(new JSDOM(fixture("endscreen-cards.html")).window.document.body)[0]), null);
+});

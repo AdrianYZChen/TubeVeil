@@ -62,6 +62,13 @@
   // Autoplay countdown, "Up next in 5" (endscreen-autonav.html).
   const AUTONAV = "div.ytp-autonav-endscreen-upnext-container";
   const PLAYER_CARDS = [PLAYER_TILE, END_SCREEN_ELEMENT, AUTONAV];
+  // While counting down, the card's header reads "Up next in <span>8</span>"
+  // (just "Up next" otherwise), and the Cancel button, a sibling of the card
+  // in the countdown container, is shown (endscreen-autonav-full.html vs
+  // endscreen-autonav-hidden.html).
+  const AUTONAV_COUNTDOWN = ".ytp-autonav-endscreen-upnext-header-countdown-number";
+  const AUTONAV_CONTAINER = ".ytp-autonav-endscreen-countdown-container";
+  const AUTONAV_CANCEL = "button.ytp-autonav-endscreen-upnext-cancel-button";
 
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
@@ -353,6 +360,14 @@
     return { id, title, channel, kind: "video" };
   }
 
+  // The autoplay Cancel button for an autoplay card that is counting down,
+  // else null.
+  function autoplayCancelFor(card) {
+    if (!card || !card.matches(AUTONAV) || !card.querySelector(AUTONAV_COUNTDOWN)) return null;
+    const container = card.closest(AUTONAV_CONTAINER);
+    return (container && container.querySelector(AUTONAV_CANCEL)) || null;
+  }
+
   // -> { thumbnail: [el…], title: [el…], channel: [el…], meta: [el…] }
   function findParts(card) {
     const parts = {};
@@ -389,6 +404,7 @@
     videoIdFromHref,
     extractVideo,
     findParts,
+    autoplayCancelFor,
   };
   TubeVeil.selectors = api;
   if (typeof module !== "undefined") module.exports = api;

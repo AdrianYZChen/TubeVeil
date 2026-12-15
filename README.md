@@ -28,6 +28,7 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
 - **Options page** to add, edit, enable/disable and delete filters (with undo), with a "test a title" box. Changes apply to open YouTube tabs immediately, no reload needed.
 - **Backup and share**: export your filters and settings to a file, and import one (add to your filters, or replace everything).
 - **Toolbar popup**: master on/off switch, which page you're on, how many cards are covered or removed there, and which filters the current search pauses.
+- **No autoplay into filtered videos**: if the video autoplay is about to start matches a filter, TubeVeil presses the player's Cancel for you.
 - **Covered cards can't be opened by accident**: clicks on the thumbnail and title are blocked (the channel link and ⋮ menu still work), and hover previews don't play.
 - **Private**: no network requests, no analytics. Settings live in `chrome.storage.sync`. See [PRIVACY.md](PRIVACY.md).
 

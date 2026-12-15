@@ -74,6 +74,12 @@
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
+/* In the player, YouTube layers its own elements (e.g. a transparent link
+   over end-screen elements) above 10; the player is its own stacking
+   context, so this stays inside it. */
+[data-tv-area="player"] > .tv-label {
+  z-index: 1000;
+}
 [data-tv-state="covered"]:hover > .tv-label,
 .tv-label:focus-visible {
   opacity: 1;

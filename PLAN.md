@@ -261,7 +261,9 @@ Decided with the user 2026-12-16. Same working agreements; still no new permissi
 
 **Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E done: end wall (`endscreen-wall.html`; the same tiles serve the fullscreen grid), in-video end-screen elements (`endscreen-cards.html`, no channel name) and the autoplay countdown (`endscreen-autonav.html`); needs a Chrome check. F waits for the survey. Main colour changed to `#ff0033` (user, 2026-12-16). Buttons with white text use `#d6002b` (contrast 5.4:1), accent text `#d6002b` light / `#ff5c77` dark (user, 2026-12-16).
 
-**Decided (2026-12-16): stop autoplay into filtered videos.** When the autoplay countdown's video is covered or removed, TubeVeil clicks the player's own Cancel button (once per countdown) so the filtered video doesn't start. Needs a fixture of the whole countdown overlay (Cancel button, and how "showing" is marked) before writing selectors.
+**Decided (2026-12-16): stop autoplay into filtered videos.** When the autoplay countdown's video is covered or removed, TubeVeil clicks the player's own Cancel button (once per countdown) so the filtered video doesn't start. Done: counting down = the card has the countdown-number span; Cancel is `button.ytp-autonav-endscreen-upnext-cancel-button` in the countdown container (fixtures `endscreen-autonav-full.html`, `endscreen-autonav-hidden.html`). "Play Now" stays usable.
+
+**Fixed (2026-12-16): Unhide on end-screen elements.** YouTube's transparent `a.ytp-ce-covering-overlay` sat above the label, so clicks hit the (blocked) link. Player labels now get `z-index: 1000`, and a click on a covered card whose label is under the pointer (`elementsFromPoint`) counts as Unhide.
 
 ### Store checklist (user)
 

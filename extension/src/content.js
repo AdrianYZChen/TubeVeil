@@ -254,6 +254,7 @@
         // our label: re-assert the cover (idempotent, no-op when intact).
         const last = results.get(card);
         if (last && last.result.action === "cover") applyCover(card, last.result, last.id);
+        if (last) stopAutoplay(card, last.id);
         return;
       }
       card.setAttribute("data-tv-key", key);
@@ -266,12 +267,25 @@
           ? M.evaluate(video, state.compiled, video.area ? null : state.search)
           : NONE;
       applyResult(card, result, video && video.id);
+      if (result.action !== "none") stopAutoplay(card, video.id);
     } catch (e) {
       clearEffects(card);
       console.warn("[TubeVeil] could not process a card", e);
     } finally {
       card.setAttribute("data-tv-done", "");
     }
+  }
+
+  // Autoplay into a filtered video: press the player's own Cancel while the
+  // countdown runs (once per countdown; the header loses its number then).
+  let lastCancel = { id: null, at: 0 };
+  function stopAutoplay(card, id) {
+    const button = S.autoplayCancelFor(card);
+    if (!button) return;
+    const now = Date.now();
+    if (lastCancel.id === id && now - lastCancel.at < 2000) return;
+    lastCancel = { id, at: now };
+    button.click();
   }
 
   function applyResult(card, result, id) {
@@ -432,10 +446,23 @@
   // --- 7. Clicks on covered cards. Capture on window runs before YouTube's
   // handlers. The label unhides; other controls that don't open the video
   // (channel link, avatar, ⋮ menu) keep working; everything else is blocked.
+  // A label stacked under something else in its card (e.g. the transparent
+  // link YouTube lays over end-screen elements): still the label's click.
+  // Hidden labels have pointer-events: none, so elementsFromPoint skips them.
+  function labelUnder(t, e) {
+    const card = S.cardFor(t);
+    if (!isCovered(card) || typeof document.elementsFromPoint !== "function" || typeof e.clientX !== "number") return null;
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const label = el.closest && el.closest("." + LABEL_CLASS);
+      if (label) return S.cardFor(label) === card ? label : null;
+    }
+    return null;
+  }
+
   function onClick(e) {
     const t = e.target;
     if (!t || t.nodeType !== 1) return;
-    const label = t.closest("." + LABEL_CLASS);
+    const label = t.closest("." + LABEL_CLASS) || labelUnder(t, e);
     if (label) {
       e.preventDefault();
       e.stopImmediatePropagation();
