@@ -8,6 +8,9 @@ const {
   normalizeConfig,
   loadConfig,
   saveConfig,
+  encodeConfig,
+  storageBytes,
+  QUOTA_BYTES_PER_ITEM,
 } = require("../extension/src/config.js");
 
 const DEFAULTS = {
@@ -159,10 +162,12 @@ test("loadConfig normalises stored data and falls back on errors", async () => {
   assert.deepEqual(await loadConfig(broken), DEFAULTS);
 });
 
-test("saveConfig stores a normalised config and rejects on quota errors", async () => {
+test("saveConfig stores a compact normalised config and rejects on quota errors", async () => {
   const area = fakeArea();
   const saved = await saveConfig({ filters: [{ id: "a", pattern: "x" }, null] }, area);
-  assert.deepEqual(area.data[STORAGE_KEY], saved);
+  assert.equal(area.data[STORAGE_KEY].v, 2);
+  assert.deepEqual(normalizeConfig(area.data[STORAGE_KEY]), saved);
+  assert.deepEqual(await loadConfig(area), saved);
   assert.equal(saved.filters.length, 1);
 
   const full = {
@@ -182,4 +187,46 @@ test("per-filter style: migrated from the old global style.type, bad values fixe
   assert.deepEqual(old.style, { blurPx: 10, color: "#000000" }, "global type dropped");
   const fresh = normalizeConfig({ filters: [{ id: "a", pattern: "x", style: "glitter" }] });
   assert.equal(fresh.filters[0].style, "blur");
+});
+
+test("compact format round-trips every filter setting", () => {
+  const cfg = normalizeConfig({
+    enabled: false,
+    style: { blurPx: 22, color: "#abcdef" },
+    filters: [
+      { id: "a", pattern: "spoiler", fields: ["title"], mode: "reveal", cover: { thumbnail: true, title: false, channel: true, meta: false }, style: "solid", enabled: true },
+      { id: "b", pattern: "/gta ?6/", fields: ["channel"], mode: "remove", cover: { thumbnail: false, title: true, channel: false, meta: true }, style: "blur", enabled: false },
+      { id: "c", pattern: "ネタバレ", fields: ["title", "channel"], mode: "reveal", cover: { thumbnail: true, title: true, channel: true, meta: true }, style: "blur", enabled: true },
+    ],
+  });
+  const stored = JSON.parse(JSON.stringify(encodeConfig(cfg))); // as Chrome would keep it
+  assert.equal(stored.v, 2);
+  assert.deepEqual(normalizeConfig(stored), cfg);
+});
+
+test("old plain-object configs still load", () => {
+  const legacy = { version: 1, enabled: true, style: { type: "solid", blurPx: 14, color: "#1f1f1f" }, filters: [{ id: "a", pattern: "x", mode: "remove" }] };
+  const c = normalizeConfig(legacy);
+  assert.equal(c.filters[0].mode, "remove");
+  assert.equal(c.filters[0].style, "solid");
+});
+
+test("corrupt compact entries are dropped, not fatal", () => {
+  const c = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", f: [["a", "ok", 3], ["b", 5, 3], ["c", "x", "nope"], null, "str", ["d", "   ", 3]] });
+  assert.deepEqual(c.filters.map((f) => f.pattern), ["ok"]);
+});
+
+test("capacity: 200 typical filters fit in one sync item", () => {
+  const words = ["spoiler", "minecraft", "/\\bgta ?6\\b/", "ネタバレ", "final episode", "reaction", "劇透", "leak"];
+  const filters = Array.from({ length: 200 }, (_, i) => ({ pattern: words[i % words.length] + " " + i }));
+  const bytes = storageBytes(normalizeConfig({ filters }));
+  assert.ok(bytes < QUOTA_BYTES_PER_ITEM, bytes + " bytes");
+});
+
+test("saveConfig refuses an oversized config without writing", async () => {
+  let wrote = false;
+  const area = { async set() { wrote = true; } };
+  const filters = Array.from({ length: 300 }, (_, i) => ({ pattern: "a much longer keyword phrase " + i }));
+  await assert.rejects(saveConfig({ filters }, area), (e) => /quota/i.test(e.message) && e.bytes > QUOTA_BYTES_PER_ITEM);
+  assert.equal(wrote, false);
 });

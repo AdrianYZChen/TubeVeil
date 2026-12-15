@@ -84,10 +84,91 @@
     };
   }
 
-  // Fills missing fields and drops bad filters. Never throws.
+  // ---------- Compact storage format ----------
+  // chrome.storage.sync allows 8 KB per item. The in-memory config above costs
+  // ~170 bytes per filter as JSON; stored compactly a filter is
+  // [id, pattern, bits] (~25 bytes + pattern), so a few hundred fit.
+  //   stored = { v: 2, on: 0|1, b: blurPx, c: color, f: [[id, pattern, bits], ...] }
+  const STORED_VERSION = 2;
+  const QUOTA_BYTES_PER_ITEM = 8192; // chrome.storage.sync.QUOTA_BYTES_PER_ITEM
+  const BITS = {
+    fieldTitle: 1,
+    fieldChannel: 2,
+    remove: 4,
+    thumbnail: 8,
+    title: 16,
+    channel: 32,
+    meta: 64,
+    solid: 128,
+    disabled: 256,
+  };
+
+  function encodeFilter(f) {
+    let b = 0;
+    if (f.fields.includes("title")) b |= BITS.fieldTitle;
+    if (f.fields.includes("channel")) b |= BITS.fieldChannel;
+    if (f.mode === "remove") b |= BITS.remove;
+    for (const p of PART_NAMES) if (f.cover[p]) b |= BITS[p];
+    if (f.style === "solid") b |= BITS.solid;
+    if (!f.enabled) b |= BITS.disabled;
+    return [f.id, f.pattern, b];
+  }
+
+  function decodeFilter(a) {
+    if (!Array.isArray(a) || typeof a[1] !== "string" || !Number.isInteger(a[2])) return null;
+    const [id, pattern, b] = a;
+    const fields = [];
+    if (b & BITS.fieldTitle) fields.push("title");
+    if (b & BITS.fieldChannel) fields.push("channel");
+    const cover = {};
+    for (const p of PART_NAMES) cover[p] = !!(b & BITS[p]);
+    return {
+      id,
+      pattern,
+      fields,
+      mode: b & BITS.remove ? "remove" : "reveal",
+      cover,
+      style: b & BITS.solid ? "solid" : "blur",
+      enabled: !(b & BITS.disabled),
+    };
+  }
+
+  // In-memory config -> what goes into storage.
+  function encodeConfig(cfg) {
+    const c = normalizeConfig(cfg);
+    return { v: STORED_VERSION, on: c.enabled ? 1 : 0, b: c.style.blurPx, c: c.style.color, f: c.filters.map(encodeFilter) };
+  }
+
+  // Stored value (compact, or the older plain-object form) -> plain object.
+  function decodeStored(raw) {
+    if (!isObject(raw) || raw.v !== STORED_VERSION) return raw;
+    return {
+      enabled: raw.on !== 0,
+      style: { blurPx: raw.b, color: raw.c },
+      filters: Array.isArray(raw.f) ? raw.f.map(decodeFilter) : [],
+    };
+  }
+
+  function utf8Length(str) {
+    let n = 0;
+    for (const ch of str) {
+      const cp = ch.codePointAt(0);
+      n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    }
+    return n;
+  }
+
+  // Bytes this config takes against QUOTA_BYTES_PER_ITEM (key + JSON value).
+  function storageBytes(cfg) {
+    return utf8Length(STORAGE_KEY) + utf8Length(JSON.stringify(encodeConfig(cfg)));
+  }
+
+  // Fills missing fields and drops bad filters. Accepts the stored compact
+  // form too. Never throws.
   function normalizeConfig(raw) {
     try {
-      const src = isObject(raw) ? raw : {};
+      const decoded = decodeStored(raw);
+      const src = isObject(decoded) ? decoded : {};
       const style = isObject(src.style) ? src.style : {};
       const d = DEFAULT_CONFIG.style;
 
@@ -132,10 +213,17 @@
     }
   }
 
-  // Rejects on storage errors (e.g. QUOTA_BYTES_PER_ITEM) so callers can show them.
+  // Rejects on storage errors so callers can show them. A config that can't
+  // fit is refused before writing, with an error whose `bytes` says how big it is.
   async function saveConfig(cfg, area = defaultArea()) {
     const clean = normalizeConfig(cfg);
-    await area.set({ [STORAGE_KEY]: clean });
+    const bytes = storageBytes(clean);
+    if (bytes > QUOTA_BYTES_PER_ITEM) {
+      const err = new Error("QUOTA_BYTES_PER_ITEM quota exceeded: " + bytes + " of " + QUOTA_BYTES_PER_ITEM + " bytes");
+      err.bytes = bytes;
+      throw err;
+    }
+    await area.set({ [STORAGE_KEY]: encodeConfig(clean) });
     return clean;
   }
 
@@ -144,6 +232,9 @@
     DEFAULT_CONFIG,
     BLUR_MIN,
     BLUR_MAX,
+    QUOTA_BYTES_PER_ITEM,
+    storageBytes,
+    encodeConfig,
     newFilterId,
     makeFilter,
     normalizeConfig,

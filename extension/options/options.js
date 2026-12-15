@@ -21,6 +21,7 @@
     table: $("filters"),
     empty: $("empty"),
     count: $("filter-count"),
+    usage: $("storage-usage"),
     rowTemplate: $("row-template"),
     testTitle: $("test-title"),
     testChannel: $("test-channel"),
@@ -49,6 +50,7 @@
 
   function changed() {
     updateTest();
+    updateUsage();
     clearTimeout(saveTimer);
     setStatus("Saving…", "pending");
     saveTimer = setTimeout(save, SAVE_DELAY_MS);
@@ -67,10 +69,24 @@
       const msg = String((e && e.message) || e);
       const quota = /quota/i.test(msg);
       setStatus(
-        quota ? "Couldn't save: too many filters for Chrome sync storage. Remove or shorten some." : "Couldn't save: " + msg,
+        quota
+          ? "Couldn't save: filters use " + usagePercent() + "% of Chrome's sync storage limit. Remove or shorten some."
+          : "Couldn't save: " + msg,
         "error"
       );
     }
+  }
+
+  // ---------- Storage usage ----------
+
+  function usagePercent() {
+    return Math.ceil((C.storageBytes(cfg) / C.QUOTA_BYTES_PER_ITEM) * 100);
+  }
+
+  function updateUsage() {
+    const pct = usagePercent();
+    ui.usage.textContent = "Using " + pct + "% of Chrome's sync storage for settings" + (pct > 100 ? ": too much to save." : ".");
+    ui.usage.className = "usage" + (pct > 100 ? " over" : pct >= 85 ? " near" : "");
   }
 
   // ---------- Global settings ----------
@@ -274,6 +290,7 @@
     renderGlobal();
     renderFilters();
     updateTest();
+    updateUsage();
   }
 
   C.loadConfig().then((loaded) => {

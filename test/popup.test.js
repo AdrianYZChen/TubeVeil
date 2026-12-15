@@ -1,6 +1,7 @@
 "use strict";
 // Runs the real popup (HTML + scripts) in jsdom with a fake chrome API.
 const test = require("node:test");
+const { after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,6 +11,12 @@ const { KEY, fakeChrome } = require("./helpers/chrome.js");
 const EXT = path.join(__dirname, "..", "extension");
 const HTML = fs.readFileSync(path.join(EXT, "popup", "popup.html"), "utf8");
 const SCRIPTS = ["src/config.js", "popup/popup.js"].map((f) => fs.readFileSync(path.join(EXT, f), "utf8"));
+// Close every jsdom window at the end, even after a failed assertion
+// (the page's timers would otherwise keep node running).
+const openWindows = [];
+after(() => openWindows.forEach((w) => w.close()));
+
+const { normalizeConfig } = require("../extension/src/config.js");
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 const YT_TAB = { id: 7, url: "https://www.youtube.com/watch?v=abc" };
@@ -17,6 +24,7 @@ const YT_TAB = { id: 7, url: "https://www.youtube.com/watch?v=abc" };
 async function setup(config, { tabs = [YT_TAB], answer } = {}) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only", virtualConsole: new VirtualConsole() });
   const w = dom.window;
+  openWindows.push(w);
   const chrome = fakeChrome(config);
   chrome._tabs = tabs;
   if (answer) chrome._sendMessage = async (id, msg) => answer(id, msg);
@@ -32,7 +40,7 @@ async function setup(config, { tabs = [YT_TAB], answer } = {}) {
     $,
     chrome,
     closed: () => closed,
-    stored: () => JSON.parse(JSON.stringify(chrome._data[KEY])),
+    stored: () => normalizeConfig(JSON.parse(JSON.stringify(chrome._data[KEY]))),
     shown: (id) => !$(id).hidden,
     close: realClose,
   };

@@ -1,6 +1,7 @@
 "use strict";
 // Runs the real options page (HTML + scripts) in jsdom with a fake chrome.storage.
 const test = require("node:test");
+const { after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,12 +14,19 @@ const SCRIPTS = ["src/matcher.js", "src/config.js", "options/options.js"].map((f
   fs.readFileSync(path.join(EXT, f), "utf8")
 );
 
+// Close every jsdom window at the end, even after a failed assertion
+// (the page's timers would otherwise keep node running).
+const openWindows = [];
+after(() => openWindows.forEach((w) => w.close()));
+
+const { normalizeConfig } = require("../extension/src/config.js");
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const SAVE_WAIT = 400; // > 300 ms debounce
 
 async function setup(config) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only", virtualConsole: new VirtualConsole() });
   const w = dom.window;
+  openWindows.push(w);
   w.chrome = fakeChrome(config);
   for (const src of SCRIPTS) w.eval(src);
   await tick();
@@ -31,7 +39,10 @@ async function setup(config) {
     chrome: w.chrome,
     // JSON copy: objects made inside the jsdom window have that realm's
     // prototypes, which strict deepEqual would reject.
-    stored: () => JSON.parse(JSON.stringify(w.chrome._data[KEY])),
+    // Decoded from the compact stored form; JSON copy because objects made in
+    // the jsdom window have that realm's prototypes (strict deepEqual rejects them).
+    stored: () => normalizeConfig(JSON.parse(JSON.stringify(w.chrome._data[KEY]))),
+    raw: () => JSON.parse(JSON.stringify(w.chrome._data[KEY])),
     rows: () => [...doc.querySelectorAll("#filter-rows tr")],
     field: (row, name, value) =>
       row.querySelector('[data-field="' + name + '"]' + (value ? '[value="' + value + '"]' : "")),
@@ -254,7 +265,7 @@ test("quota errors are shown", async () => {
   t.chrome._failWith = new Error("QUOTA_BYTES_PER_ITEM quota exceeded");
   t.add("one more");
   await tick(SAVE_WAIT);
-  assert.match(t.$("status").textContent, /too many filters/);
+  assert.match(t.$("status").textContent, /sync storage limit/);
   assert.ok(t.$("status").classList.contains("error"));
   t.chrome._failWith = null;
   t.add("and another");
@@ -303,5 +314,39 @@ test("slash patterns that are plain text get an amber warning, not an error", as
   assert.equal(t.rows().length, 3);
   assert.equal(t.$("add-error").hidden, true);
   assert.ok(t.field(t.rows()[2], "pattern").classList.contains("warning"));
+  t.close();
+});
+
+test("storage usage is shown and updates as filters are added", async () => {
+  const t = await setup(sample);
+  const usage = t.$("storage-usage");
+  const pct = () => Number(usage.textContent.match(/(\d+)%/)[1]);
+  const before = pct();
+  assert.ok(before >= 1 && before < 10, usage.textContent);
+  for (let i = 0; i < 3; i++) t.add("a fairly long keyword to add some bytes " + i);
+  assert.ok(pct() > before, before + " -> " + pct());
+  assert.ok(!usage.classList.contains("over"));
+  t.close();
+});
+
+test("settings too big to fit are refused before writing, with the usage shown", async () => {
+  const t = await setup(sample);
+  for (let i = 0; i < 160; i++) t.add("a long keyword number " + i + " that takes room");
+  await tick(SAVE_WAIT);
+  assert.ok(t.$("storage-usage").classList.contains("over"));
+  assert.match(t.$("status").textContent, /Couldn't save: filters use \d+% of Chrome's sync storage limit/);
+  assert.equal(t.chrome._sets, 0, "nothing written");
+  assert.equal(t.stored().filters.length, 2, "stored config untouched");
+  t.close();
+});
+
+test("saves use the compact stored format", async () => {
+  const t = await setup(sample);
+  t.add("minecraft");
+  await tick(SAVE_WAIT);
+  const raw = t.raw();
+  assert.equal(raw.v, 2);
+  assert.ok(Array.isArray(raw.f[2]));
+  assert.equal(raw.f[2][1], "minecraft");
   t.close();
 });

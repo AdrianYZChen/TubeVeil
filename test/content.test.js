@@ -1,6 +1,7 @@
 "use strict";
 // Runs the real content scripts inside jsdom with a fake chrome.storage.
 const test = require("node:test");
+const { after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -11,6 +12,11 @@ const { KEY, fakeChrome } = require("./helpers/chrome.js");
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
   fs.readFileSync(path.join(__dirname, "..", "extension", "src", f), "utf8")
 );
+
+// Close every jsdom window at the end, even after a failed assertion
+// (the page's timers would otherwise keep node running).
+const openWindows = [];
+after(() => openWindows.forEach((w) => w.close()));
 
 const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,6 +30,7 @@ async function setup(config, html = pageHtml()) {
     virtualConsole: new VirtualConsole(),
   });
   const w = dom.window;
+  openWindows.push(w);
   w.chrome = fakeChrome(config);
   for (const src of SCRIPTS) w.eval(src);
   await tick();

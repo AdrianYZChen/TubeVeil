@@ -45,7 +45,7 @@ This file is written for a Claude Code session. Work phase by phase; each phase 
 ```
 
 - `config.js` exports `DEFAULT_CONFIG`, `normalizeConfig(raw)` (fills missing fields, drops bad filters, never throws), `loadConfig()` and `saveConfig(cfg)`.
-- sync storage has an 8 KB per-item limit, which is plenty for about 100 filters. If a save fails with a quota error, show it on the options page.
+- sync storage has an 8 KB per-item limit. The object above costs ~170 bytes per filter (full at ~47 filters), so it is **stored compactly**: `{ v: 2, on, b, c, f: [[id, pattern, bits], …] }`, ~25 bytes plus the pattern, so a few hundred filters fit. `normalizeConfig` reads both forms; the options page shows usage and refuses a save that can't fit.
 - Unhidden videos for the session are kept in content-script memory (a `Set` of video IDs). They are cleared on tab reload, which is intended.
 
 ---
