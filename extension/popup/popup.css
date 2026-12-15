@@ -82,6 +82,19 @@ button.primary {
   background: var(--accent);
   color: #fff;
 }
+button.secondary {
+  width: 100%;
+  margin-top: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: var(--tile);
+  color: inherit;
+}
+button.secondary[hidden] { display: none; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Switch-styled checkbox (same as the options page) */

@@ -1,6 +1,6 @@
 # PLAN.md: TubeVeil
 
-**Status (2026-12-15): v0.1.0 tagged.** All v0.1 phases are done and the manual QA checklist passed. Next up is **v0.2** (section 8): search results, per-surface on/off switches, and Shorts on the home page. Sections 1–7 describe v0.1 as planned; section 7a lists where the build ended up differing.
+**Status (2026-12-16): v0.2.0 tagged.** v0.1 and v0.2 are done and checked in Chrome. Next up is **v1.0.0**, the first Chrome Web Store release (section 8b), on branch `v1.0-dev`. Sections 1–7 describe v0.1 as planned; section 7a lists where the build ended up differing.
 
 Goal (v0.1): a working, open-source MV3 Chrome extension that covers or removes YouTube recommendations matching user keyword filters, on the home feed and the watch-page sidebar, with an options page.
 
@@ -242,6 +242,39 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 - Firefox build (MV3 manifest differences), Chrome Web Store listing
 - Import/export and filter groups
 - Filtering YouTube's data before rendering (the BlockTube approach) as a faster path for remove mode
+
+---
+
+## 8b. v1.0 plan (first store release)
+
+Decided with the user 2026-12-16. Same working agreements; still no new permissions. The user handles the human-facing finishing (README rewrite, logo/icons, store screenshots, tutorial video) separately.
+
+| # | Phase | Needs from user | Acceptance |
+|---|---|---|---|
+| A | **Release plumbing**: popup "Reload tab" button when the content script isn't running (no permission needed for `tabs.reload`); open the options page once on first install (`background.js` service worker, `onInstalled` reason `install`); `npm run pack` builds `tubeveil-X.Y.Z.zip` from `extension/`; `PRIVACY.md`; manifest/package versions must match (test). | – | Tests; manual: fresh install opens options, old tab shows the Reload button. |
+| B | **Options**: export filters + settings to a `.json` file, import (merge or replace, validated by `normalizeConfig`, refuses what won't fit the quota); "Deleted `x` · Undo" for a few seconds after deleting a filter. | – | jsdom tests; manual round trip. |
+| C | **Lockup fallback**: any `yt-lockup-view-model` not inside a known card is a card, so surfaces moving to the new layout (search, channel pages, playlists/Mixes) keep working. | Spot-check search + a channel page | `dom.test.js` with a bare lockup; manual. |
+| D | **Notifications bell**: items in the bell menu (`ytd-notification-renderer`) are cards; title = the uploaded video's title (after "uploaded: "), channel = the first span. Parts: video thumbnail, message text, avatar. Always filtered (surface "other"); Remove hides the item. | Chrome check | Fixture `notification-item.html`. |
+| E | **Watch-page end screens**: in-video end-screen tiles (last ~20 s), the end-of-video wall, and the autoplay "Up next" countdown. Cover/remove like cards; covered tiles can't be clicked. Surface: Up next switch. | Fixtures `endscreen-cards.html`, `endscreen-wall.html`, `endscreen-autonav.html` | `dom.test.js` + manual. |
+| F | **Search widget survey**: playlist and Mix results, movie results, shelves ("People also watched", "Latest from", "For you", "Top news"), "Searches related to", podcast/episode shelves. Confirm which are already filtered; add the rest. | Survey tables + fixtures (`search-*.html`) | One fixture test per block; manual. |
+| G | **Release**: version 1.0.0, README known-limitations update, manual QA pass (below), tag `v1.0.0`, merge to `main`. | QA pass | `npm test`, `npm run pack`. |
+
+### Store checklist (user)
+
+- Chrome Web Store developer account (one-time fee).
+- Final icons (128 px, artwork ~96 px with padding), at least one 1280×800 screenshot, optional 440×280 promo tile.
+- Listing: single-purpose description, permission justifications (`storage`: save filters; host `youtube.com`: read and cover recommendation cards on YouTube only), privacy tab: no data collected, link to `PRIVACY.md`.
+- Upload `tubeveil-1.0.0.zip` from `npm run pack`.
+
+### Manual QA checklist (v1.0)
+
+- [ ] v0.1 checklist (section 7) still passes
+- [ ] Home, Up next, search (incl. each new search block), Subscriptions, a channel page, Shorts shelf
+- [ ] End-screen tiles, end wall and autoplay countdown covered/removed; covered tiles not clickable
+- [ ] Bell menu items covered/removed
+- [ ] Fresh install opens options; an already-open YouTube tab offers Reload in the popup
+- [ ] Export → delete all → import restores everything; Undo after delete
+- [ ] Zip from `npm run pack` loads via Load unpacked with no errors
 
 ## 9. Prior art (reference, not dependencies)
 

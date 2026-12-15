@@ -33,6 +33,7 @@ function fakeChrome(initialConfig) {
     _messageListeners: [],
     _optionsOpened: 0,
     _tabs: [], // what tabs.query resolves to
+    _reloaded: [], // tab ids passed to tabs.reload
     _sendMessage: async () => {
       throw new Error("Could not establish connection. Receiving end does not exist.");
     },
@@ -52,6 +53,9 @@ function fakeChrome(initialConfig) {
       },
       sendMessage(tabId, msg) {
         return chrome._sendMessage(tabId, msg);
+      },
+      async reload(tabId) {
+        chrome._reloaded.push(tabId);
       },
     },
   };

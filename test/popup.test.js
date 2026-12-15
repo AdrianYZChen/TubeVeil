@@ -93,7 +93,20 @@ test("not on YouTube: explains instead of showing counts", async () => {
 test("YouTube tab without the content script: asks for a reload", async () => {
   const t = await setup(cfg()); // default _sendMessage rejects like Chrome does
   assert.match(t.$("tab-message").textContent, /Reload this YouTube tab/);
+  assert.ok(t.shown("reload-tab"));
+  t.$("reload-tab").click();
+  assert.deepEqual(t.chrome._reloaded, [7]);
+  assert.ok(t.closed());
   t.close();
+});
+
+test("the Reload button only shows for a YouTube tab that needs it", async () => {
+  const off = await setup(cfg(), { tabs: [{ id: 1 }] });
+  assert.ok(!off.shown("reload-tab"));
+  off.close();
+  const ok = await setup(cfg(), { answer: () => ({ covered: 0, removed: 0, enabled: true }) });
+  assert.ok(!ok.shown("reload-tab"));
+  ok.close();
 });
 
 test("master switch saves without touching filters, and the off state shows", async () => {
