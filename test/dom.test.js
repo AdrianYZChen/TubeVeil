@@ -1,44 +1,15 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const { JSDOM } = require("jsdom");
 const { findCards, cardFor, extractVideo, findParts } = require("../extension/src/selectors.js");
+const { fixture, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
 
-function fixture(name) {
-  return fs.readFileSync(path.join(__dirname, "fixtures", name), "utf8");
-}
-
-// Rebuild the page context each fixture lives in, so ancestor-based card
-// selectors (e.g. the sidebar one) are exercised as they are on YouTube.
 function buildPage() {
-  const html =
-    "<!DOCTYPE html><html><body>" +
-    '<ytd-rich-grid-renderer><div id="contents">' +
-    fixture("home-card.html") +
-    fixture("home-shorts-shelf.html") +
-    fixture("home-ad-card.html") +
-    "</div></ytd-rich-grid-renderer>" +
-    '<ytd-watch-next-secondary-results-renderer><div id="items"><ytd-item-section-renderer><div id="contents">' +
-    fixture("sidebar-card.html") +
-    "</div></ytd-item-section-renderer></div></ytd-watch-next-secondary-results-renderer>" +
-    "</body></html>";
-  return new JSDOM(html).window.document;
+  return new JSDOM(pageHtml()).window.document;
 }
 
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
-
-const HOME = {
-  id: "X_KKkX4HTU4",
-  title: "Clavicular vs 20 Anti-LooksMaxxers | Surrounded",
-  channel: "Jubilee",
-};
-const SIDEBAR = {
-  id: "BXtDH2IXKY8",
-  title: "We Asked a CIA Officer 24 Tough Questions | Honesty Box",
-  channel: "LADbible Stories",
-};
 
 function videoCards(doc) {
   return findCards(doc.body)

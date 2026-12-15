@@ -1,1 +1,8 @@
-/* Cover styles. Implemented in Phase 4. */
+/* TubeVeil cover styles. Only TubeVeil's own attributes/classes here:
+   YouTube selectors live in src/selectors.js. */
+
+[data-tv-state="removed"] {
+  display: none !important;
+}
+
+/* Cover + reveal styles: Phase 4. */
