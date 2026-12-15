@@ -18,6 +18,9 @@
 /* Blur: thumbnails use --tv-blur, text parts the lighter --tv-blur-text. */
 [data-tv-state="covered"] [data-tv-cover-style="blur"] {
   filter: blur(var(--tv-blur-text, 8px)) !important;
+  /* Applied after the filter: keeps the blur inside the part's own box (some
+     YouTube containers clip it, others don't), so every part looks the same. */
+  clip-path: inset(0 round 4px);
 }
 [data-tv-state="covered"] [data-tv-cover="thumbnail"][data-tv-cover-style="blur"] {
   filter: blur(var(--tv-blur, 14px)) !important;
