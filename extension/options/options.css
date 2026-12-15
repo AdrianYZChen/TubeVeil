@@ -5,7 +5,7 @@
   --text: #18181b;
   --muted: #64646e;
   --line: #e2e2e6;
-  --accent: #c62828;
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51) */
   --accent-soft: #fdecec;
   --ok: #1b7f3b;
   --error: #c62828;
@@ -21,7 +21,7 @@
     --text: #ececef;
     --muted: #a0a0aa;
     --line: #2e2e33;
-    --accent: #ef5350;
+    --accent: #ff0033;
     --accent-soft: #3a1e1e;
     --ok: #4cc26e;
     --error: #ff6b66;

@@ -5,7 +5,7 @@
   --muted: #64646e;
   --line: #e2e2e6;
   --tile: #f6f6f7;
-  --accent: #c62828;
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51) */
   --focus: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
@@ -15,7 +15,7 @@
     --muted: #a0a0aa;
     --line: #2e2e33;
     --tile: #141416;
-    --accent: #ef5350;
+    --accent: #ff0033;
     --focus: #6aa0ff;
   }
 }
