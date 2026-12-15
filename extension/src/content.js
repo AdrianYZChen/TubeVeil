@@ -315,7 +315,7 @@
   // (Popups such as the ⋮ menu don't match, so they keep working.)
   function overlaidCard(t, e) {
     const inPreview = PREVIEW_SELECTOR && t.closest(PREVIEW_SELECTOR);
-    const link = inPreview ? null : t.closest(S.WATCH_LINK);
+    const link = inPreview ? null : t.closest(S.VIDEO_LINK);
     if (!inPreview && !link) return null;
     const card = coveredCardUnder(e);
     if (!card) return null;

@@ -628,3 +628,49 @@ test("popup counts report the page and whether its switch is on", async () => {
   assert.equal(n.surfaceOn, false);
   t.close();
 });
+
+// ---------- v0.2: Shorts on the home shelf ----------
+
+const SHORT_ID = "C-LfvNJR_Hs";
+const shortCard = (t, id = SHORT_ID) =>
+  t.w.TubeVeil.selectors.cardFor(t.doc.querySelector('a[href*="/shorts/' + id + '"]'));
+
+test("Shorts: title filters cover or remove them; channel-only filters don't match", async () => {
+  const t = await setup(cfg([reveal("hello world", { thumbnail: true, title: true, meta: true, channel: true })]));
+  const card = shortCard(t);
+  assert.ok(covered(card));
+  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["meta", "thumbnail", "title"]);
+  assert.ok(labelOf(card));
+  t.close();
+
+  const t2 = await setup(cfg([f("hello world")]));
+  assert.ok(removed(shortCard(t2)));
+  t2.close();
+
+  const t3 = await setup(cfg([f("hello", "remove", { fields: ["channel"] })]));
+  assert.ok(!removed(shortCard(t3)));
+  t3.close();
+});
+
+test("Shorts switch off leaves Shorts alone but keeps filtering videos", async () => {
+  const t = await setup(cfg([f("hello world"), f("surrounded")], { surfaces: { shorts: false } }));
+  assert.ok(!removed(shortCard(t)));
+  assert.ok(removed(t.card(HOME.id)));
+  t.close();
+});
+
+test("covered Short: its /shorts/ links are blocked, the ⋮ menu still works", async () => {
+  const t = await setup(cfg([reveal("hello world", { thumbnail: true, title: true })]));
+  const card = shortCard(t);
+  for (const a of card.querySelectorAll('a[href*="/shorts/"]')) {
+    assert.ok(click(t.w, a), "click blocked: " + a.className);
+    assert.ok(click(t.w, a, "auxclick"), "middle-click blocked");
+  }
+  const menu = card.querySelector('button[aria-label="More actions"]');
+  assert.ok(!click(t.w, menu));
+  // Unhide works the same as for videos.
+  click(t.w, labelOf(card));
+  await tick();
+  assert.ok(!covered(card));
+  t.close();
+});

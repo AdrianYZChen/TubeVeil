@@ -36,11 +36,13 @@ const HOME = {
   id: "X_KKkX4HTU4",
   title: "Clavicular vs 20 Anti-LooksMaxxers | Surrounded",
   channel: "Jubilee",
+  kind: "video",
 };
 const SIDEBAR = {
   id: "BXtDH2IXKY8",
   title: "We Asked a CIA Officer 24 Tough Questions | Honesty Box",
   channel: "LADbible Stories",
+  kind: "video",
 };
 
 module.exports = { fixture, pageBody, pageHtml, HOME, SIDEBAR };

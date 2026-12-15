@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
-const { findCards, cardFor, extractVideo, findParts, surfaceFor } = require("../extension/src/selectors.js");
+const { findCards, cardFor, extractVideo, findParts, surfaceFor, videoIdFromHref } = require("../extension/src/selectors.js");
 const { fixture, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
 
 function buildPage() {
@@ -28,9 +28,12 @@ test("findCards finds home items (incl. Shorts and ad) and the sidebar lockup, w
   for (const c of cards) assert.equal(c.parentElement.closest("ytd-rich-item-renderer"), null);
 });
 
-test("only the two real videos yield a video; Shorts and ads are skipped", () => {
+test("the two videos and five Shorts yield a video; the ad is skipped", () => {
   const doc = buildPage();
-  assert.deepEqual(videoCards(doc).map((x) => x.video), [HOME, SIDEBAR]);
+  const videos = videoCards(doc).map((x) => x.video);
+  assert.equal(videos.length, 7);
+  assert.deepEqual(videos.filter((v) => v.kind === "video"), [HOME, SIDEBAR]);
+  assert.equal(videos.filter((v) => v.kind === "short").length, 5);
 });
 
 test("home card extracts id, title and channel", () => {
@@ -45,11 +48,46 @@ test("sidebar card extracts id, title and channel", () => {
   assert.deepEqual(extractVideo(card), SIDEBAR);
 });
 
-test("Shorts shelf items have no watch link and are skipped", () => {
+test("Shorts shelf items: id from /shorts/ID, title from the h3, no channel", () => {
   const doc = new JSDOM(fixture("home-shorts-shelf.html")).window.document;
   const cards = findCards(doc.body);
   assert.equal(cards.length, 5);
-  for (const c of cards) assert.equal(extractVideo(c), null);
+  assert.deepEqual(extractVideo(cards[0]), {
+    id: "C-LfvNJR_Hs",
+    title: '"Hello World" is Not the Same Anymore…',
+    channel: "",
+    kind: "short",
+  });
+  for (const c of cards) {
+    const v = extractVideo(c);
+    assert.match(v.id, /^[\w-]{11}$/);
+    assert.ok(v.title.length > 0);
+  }
+  // Falls back to the link's title attribute when the h3 has no text.
+  const h3 = cards[1].querySelector("h3");
+  const want = h3.querySelector("a[title]").getAttribute("title");
+  h3.querySelector("span").textContent = "";
+  assert.equal(extractVideo(cards[1]).title, want);
+});
+
+test("Shorts parts: thumbnail, title and view count; no channel", () => {
+  const doc = new JSDOM(fixture("home-shorts-shelf.html")).window.document;
+  const parts = findParts(findCards(doc.body)[0]);
+  assert.equal(parts.thumbnail.length, 1);
+  assert.equal(parts.thumbnail[0].tagName.toLowerCase(), "yt-thumbnail-view-model");
+  assert.equal(parts.title.length, 1);
+  assert.equal(parts.title[0].tagName.toLowerCase(), "h3");
+  assert.equal(parts.channel.length, 0);
+  assert.equal(parts.meta.length, 1);
+  assert.equal(text(parts.meta[0]), "103K views");
+});
+
+test("videoIdFromHref reads watch and Shorts links only", () => {
+  assert.equal(videoIdFromHref("/watch?v=abc_DEF-123&t=4"), "abc_DEF-123");
+  assert.equal(videoIdFromHref("https://www.youtube.com/shorts/C-LfvNJR_Hs"), "C-LfvNJR_Hs");
+  assert.equal(videoIdFromHref("/shorts/"), null);
+  assert.equal(videoIdFromHref("/@chan?v=x"), null);
+  assert.equal(videoIdFromHref("/feed/subscriptions"), null);
 });
 
 test("ad card is skipped even if it gains a watch link", () => {
@@ -147,7 +185,7 @@ test("recycled card: extractVideo reflects the new video", () => {
   const [card] = findCards(doc.body);
   for (const a of card.querySelectorAll('a[href*="/watch?v="]')) a.setAttribute("href", "/watch?v=NEWVIDEO123");
   card.querySelector(".ytLockupMetadataViewModelTitle span").textContent = "A different video";
-  assert.deepEqual(extractVideo(card), { id: "NEWVIDEO123", title: "A different video", channel: "Jubilee" });
+  assert.deepEqual(extractVideo(card), { id: "NEWVIDEO123", title: "A different video", channel: "Jubilee", kind: "video" });
 });
 
 test("surfaceFor tells pages apart by address", () => {

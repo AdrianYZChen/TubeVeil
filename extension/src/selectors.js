@@ -24,6 +24,11 @@
   const LEADING_ICON = ".ytContentMetadataViewModelLeadingIcon"; // ▷ before the view count
   const DELIMITER = ".ytContentMetadataViewModelDelimiter"; // the "·" between items
 
+  // Shorts shelf items (home): a ytd-rich-item-renderer holding a Shorts lockup
+  // (the -v2 element wraps the plain one). Links go to /shorts/ID; there is
+  // no channel name on these cards.
+  const SHORTS_LOCKUP = "ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2";
+
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model)
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
@@ -39,6 +44,7 @@
     ],
     title: [
       "yt-lockup-metadata-view-model h3",
+      "ytm-shorts-lockup-view-model h3", // Shorts
       "#video-title", // LEGACY
     ],
     channel: [
@@ -54,6 +60,7 @@
       FIRST_ROW + LEADING_ICON,
       FIRST_ROW + DELIMITER,
       META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
+      ".shortsLockupViewModelHostMetadataSubhead", // Shorts: view count
       "#metadata-line", // LEGACY
       "ytd-badge-supported-renderer", // LEGACY
     ],
@@ -64,15 +71,20 @@
     title: [".ytLockupMetadataViewModelTitle", "#video-title"],
     titleAttr: ["yt-lockup-metadata-view-model h3[title]", "#video-title[title]"],
     channel: [CHANNEL_NAME, "ytd-channel-name #text"],
+    shortsTitle: ["ytm-shorts-lockup-view-model h3"],
+    shortsTitleAttr: ["ytm-shorts-lockup-view-model h3 a[title]"],
   };
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
+  const SHORTS_LINK = 'a[href*="/shorts/"]';
+  // Any link that opens a video (blocked on covered cards).
+  const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK;
   // Cards that are never videos, even if a watch link appears inside them.
   const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer"];
   const HOVER_PREVIEW = ["ytd-video-preview", "#inline-preview-player"];
   // Controls on a covered card that stay usable: channel link, avatar, ⋮ menu.
   // Everything else on a covered card (anything that opens the video) is blocked.
-  const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="])'];
+  const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="]):not([href*="/shorts/"])'];
 
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
   const SKIP_SELECTOR = SKIP.join(", ");
@@ -137,23 +149,43 @@
     return card;
   }
 
+  // Video id from a /watch?v=ID or /shorts/ID link.
   function videoIdFromHref(href) {
     try {
-      const v = new URL(href, "https://www.youtube.com").searchParams.get("v");
+      const url = new URL(href, "https://www.youtube.com");
+      const short = /^\/shorts\/([\w-]+)/.exec(url.pathname);
+      if (short) return short[1];
+      const v = url.pathname === "/watch" ? url.searchParams.get("v") : null;
       return v || null;
     } catch (_) {
       return null;
     }
   }
 
-  // -> { id, title, channel } or null for non-videos (ads, Shorts, posts, playlists).
+  // A Shorts shelf item -> { id, title, channel: "", kind: "short" } or null.
+  function extractShort(card) {
+    const lockup = card.querySelector(SHORTS_LOCKUP);
+    const link = lockup && lockup.querySelector(SHORTS_LINK);
+    const id = link && videoIdFromHref(link.getAttribute("href"));
+    if (!id) return null;
+    const titleNode = first(card, TEXT_SOURCES.shortsTitle);
+    let title = cleanText(titleNode && titleNode.textContent);
+    if (!title) {
+      const withAttr = first(card, TEXT_SOURCES.shortsTitleAttr);
+      title = cleanText(withAttr && withAttr.getAttribute("title"));
+    }
+    return { id, title, channel: "", kind: "short" };
+  }
+
+  // -> { id, title, channel, kind: "video" | "short" }, or null for non-videos
+  // (ads, posts, playlists).
   function extractVideo(card) {
     if (!card || !card.querySelector) return null;
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
 
     const link = card.querySelector(WATCH_LINK);
     const id = link && videoIdFromHref(link.getAttribute("href"));
-    if (!id) return null;
+    if (!id) return extractShort(card);
 
     const titleNode = first(card, TEXT_SOURCES.title);
     let title = cleanText(titleNode && titleNode.textContent);
@@ -170,7 +202,7 @@
     const channelNode = first(card, TEXT_SOURCES.channel);
     const channel = cleanText(channelNode && channelNode.textContent);
 
-    return { id, title, channel };
+    return { id, title, channel, kind: "video" };
   }
 
   // -> { thumbnail: [el…], title: [el…], channel: [el…], meta: [el…] }
@@ -192,6 +224,7 @@
     PARTS,
     TEXT_SOURCES,
     WATCH_LINK,
+    VIDEO_LINK,
     SKIP,
     HOVER_PREVIEW,
     SAFE_CONTROLS,
