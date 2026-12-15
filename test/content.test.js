@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
-const { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH } = require("./helpers/page.js");
+const { fixture, pageBody, pageHtml, searchPageHtml, withNotifications, HOME, SIDEBAR, SEARCH, NOTIFICATION } = require("./helpers/page.js");
 const { KEY, fakeChrome } = require("./helpers/chrome.js");
 
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
@@ -915,4 +915,28 @@ test("search result with an AI Summary box: covered with the title, expand butto
   assert.ok(!box2.hasAttribute("data-tv-cover"));
   assert.ok(!click(t2.w, box2.querySelector('button[aria-label="More"]')));
   t2.close();
+});
+
+test("bell menu items are filtered whatever page is behind them, and not counted", async () => {
+  // Search page with search filtering off, searching for the filter's own keyword.
+  const filters = [f("wasted an hour", "reveal")];
+  const t = await setup(
+    cfg(filters, { surfaces: { search: false } }),
+    withNotifications(searchPageHtml()),
+    YT + "/results?search_query=wasted+an+hour"
+  );
+  const item = t.card(NOTIFICATION.id);
+  assert.equal(item.tagName.toLowerCase(), "ytd-notification-renderer");
+  assert.equal(item.getAttribute("data-tv-state"), "covered");
+  assert.equal(item.querySelector(".message").getAttribute("data-tv-cover"), "title");
+  // Opening the video is blocked; the ⋮ menu still works.
+  assert.ok(click(t.w, item.querySelector(".message span")), "message click blocked");
+  assert.ok(!click(t.w, item.querySelector("#menu button")), "menu allowed");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.equal(n.covered, 0);
+  t.close();
+
+  const r = await setup(cfg([f("penguinz0", "remove", { fields: ["channel"] })]), withNotifications(pageHtml()), YT + "/");
+  assert.ok(removed(r.card(NOTIFICATION.id)));
+  r.close();
 });

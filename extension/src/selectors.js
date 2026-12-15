@@ -41,6 +41,12 @@
   const WATCH_CARD_HERO = "ytd-watch-card-hero-video-renderer";
   const WATCH_CARD_ITEM = "ytd-watch-card-compact-video-renderer";
 
+  // Notifications (bell menu) item (notification-item.html): one big link to
+  // the video holding the channel avatar, a message "Channel uploaded: Title"
+  // (one span each: channel, " uploaded: ", title), the time, and the video
+  // thumbnail; then a ⋮ menu. Not tied to the page behind the menu.
+  const NOTIFICATION = "ytd-notification-renderer";
+
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
     "ytd-video-renderer", // SEARCH result
@@ -50,6 +56,7 @@
     WATCH_CARD_ITEM,
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
     "ytd-compact-video-renderer", // LEGACY sidebar
+    NOTIFICATION, // bell menu
     // Fallback: any other lockup (YouTube's newer card layout) not inside a
     // card above, so pages moving to it (search, channel pages, playlists and
     // Mixes) keep being filtered. Nested lockups belong to their outer card.
@@ -66,6 +73,7 @@
       "ytd-thumbnail", // SEARCH (and LEGACY)
       WATCH_CARD_HERO + " #hero-image",
       WATCH_CARD_HERO + " #call-to-action-button", // "Play trailer", over the image
+      NOTIFICATION + " .thumbnail-container",
     ],
     title: [
       "yt-lockup-metadata-view-model h3",
@@ -75,6 +83,7 @@
       "ytd-video-renderer ytd-expandable-metadata-renderer", // SEARCH: "✦ Summary" box (AI summary), incl. its expand button
       WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
       WATCH_CARD_ITEM + " .title-wrapper",
+      NOTIFICATION + " .message", // the whole message, channel name included
     ],
     channel: [
       "yt-decorated-avatar-view-model", // avatar
@@ -83,6 +92,7 @@
       "ytd-channel-name", // SEARCH (and LEGACY)
       "#channel-thumbnail", // SEARCH avatar
       WATCH_CARD_ITEM + " .byline",
+      NOTIFICATION + " #avatar",
       "#avatar-link", // LEGACY
     ],
     meta: [
@@ -95,6 +105,7 @@
       "#metadata-line", // SEARCH (and LEGACY): views, date
       WATCH_CARD_HEADER + " #watch-card-subtitle", // "2026 film"
       WATCH_CARD_ITEM + " .subtitle", // views, date
+      NOTIFICATION + " .metadata", // "22 hours ago"
     ],
   };
 
@@ -106,6 +117,7 @@
     watchCardName: [WATCH_CARD_HEADER + " ytd-channel-name #text"],
     shortsTitle: ["ytm-shorts-lockup-view-model h3"],
     shortsTitleAttr: ["ytm-shorts-lockup-view-model h3 a[title]"],
+    notificationMessage: [NOTIFICATION + " .message"],
   };
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
@@ -241,11 +253,34 @@
     return { id, title: cleanText(name && name.textContent), channel: "", kind: "video" };
   }
 
-  // -> { id, title, channel, kind: "video" | "short" }, or null for non-videos
-  // (ads, posts, playlists).
+  // Bell menu item -> { id, title, channel, kind, area: "notifications" }.
+  // The message's spans are [channel, " uploaded: ", title...]; with fewer
+  // spans (other notification kinds) the whole message is the title.
+  function extractNotification(card) {
+    const link = card.querySelector(VIDEO_LINK);
+    const id = link && videoIdFromHref(link.getAttribute("href"));
+    if (!id) return null;
+    const message = first(card, TEXT_SOURCES.notificationMessage);
+    const spans = message ? [...message.children].filter((el) => el.tagName === "SPAN") : [];
+    let title;
+    let channel = "";
+    if (spans.length >= 3) {
+      channel = cleanText(spans[0].textContent);
+      title = cleanText(spans.slice(2).map((s) => s.textContent).join(""));
+    } else {
+      title = cleanText(message && message.textContent);
+    }
+    const kind = /\/shorts\//.test(link.getAttribute("href")) ? "short" : "video";
+    return { id, title, channel, kind, area: "notifications" };
+  }
+
+  // -> { id, title, channel, kind: "video" | "short", area? }, or null for
+  // non-videos (ads, posts, playlists). `area` is set for cards that don't
+  // belong to the page behind them (the bell menu).
   function extractVideo(card) {
     if (!card || !card.querySelector) return null;
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
+    if (card.matches(NOTIFICATION)) return extractNotification(card);
     if (card.matches(WATCH_CARD_HEADER + ", " + WATCH_CARD_HERO)) return extractWatchCardHead(card);
 
     const link = card.querySelector(WATCH_LINK);
@@ -298,6 +333,7 @@
     SAFE_CONTROLS,
     PLAY_CONTROLS,
     SEARCH_SIDE_PANELS,
+    NOTIFICATION,
     surfaceFor,
     searchQueryFor,
     findCards,

@@ -73,4 +73,22 @@ const SEARCH = {
   kind: "video",
 };
 
-module.exports = { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };
+// The bell menu, as YouTube puts it in ytd-popup-container (outside the page).
+function withNotifications(html) {
+  return html.replace(
+    "</body>",
+    "<ytd-popup-container><ytd-multi-page-menu-renderer><div id='sections'><yt-multi-page-menu-section-renderer><div id='items'>" +
+      fixture("notification-item.html") +
+      "</div></yt-multi-page-menu-section-renderer></div></ytd-multi-page-menu-renderer></ytd-popup-container></body>"
+  );
+}
+
+const NOTIFICATION = {
+  id: "UnfOkH4nALI",
+  title: "Wasted an Hour and a Half on This",
+  channel: "penguinz0",
+  kind: "video",
+  area: "notifications",
+};
+
+module.exports = { fixture, withNotifications, NOTIFICATION, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };

@@ -324,3 +324,20 @@ test("fallback: a lockup outside every known card (e.g. a search playlist) is a 
   const parts = findParts(cards[0]);
   for (const name of ["thumbnail", "title", "channel", "meta"]) assert.ok(parts[name].length > 0, name);
 });
+
+test("notification (bell) item: id, channel and title from the message; parts", () => {
+  const { NOTIFICATION } = require("./helpers/page.js");
+  const doc = new JSDOM(fixture("notification-item.html")).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 1);
+  assert.deepEqual(extractVideo(cards[0]), NOTIFICATION);
+  const parts = findParts(cards[0]);
+  assert.ok(parts.thumbnail[0].classList.contains("thumbnail-container"));
+  assert.ok(parts.title[0].classList.contains("message"));
+  assert.equal(parts.channel[0].id, "avatar");
+  assert.equal(text(parts.meta[0]), "22 hours ago");
+  // A message without the "Channel uploaded: Title" spans is all title.
+  const msg = cards[0].querySelector(".message");
+  msg.innerHTML = "<span>Premiering now: Big Reveal</span>";
+  assert.deepEqual(extractVideo(cards[0]), { ...NOTIFICATION, title: "Premiering now: Big Reveal", channel: "" });
+});

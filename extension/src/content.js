@@ -206,7 +206,7 @@
     for (const card of S.findCards(document)) {
       if (!inView(card) || card.closest(SIDE_PANEL_SELECTOR)) continue;
       const v = S.extractVideo(card);
-      if (v && activeFor(v)) videos.push(v);
+      if (v && !v.area && activeFor(v)) videos.push(v);
     }
     if (videos.length < BROAD_MIN_RESULTS) return false;
     let added = false;
@@ -226,8 +226,10 @@
   function surfaceOn(surface) {
     return surface === "other" || state.cfg.surfaces[surface] !== false;
   }
+  // Bell menu items aren't part of the page behind them: always filtered
+  // (like "other" pages), with no search pausing.
   function activeFor(video) {
-    if (!surfaceOn(state.surface)) return false;
+    if (!(video && video.area) && !surfaceOn(state.surface)) return false;
     return !(video && video.kind === "short" && !state.cfg.surfaces.shorts);
   }
 
@@ -252,7 +254,7 @@
 
       const result =
         video && activeFor(video) && !sessionUnhidden.has(video.id)
-          ? M.evaluate(video, state.compiled, state.search)
+          ? M.evaluate(video, state.compiled, video.area ? null : state.search)
           : NONE;
       applyResult(card, result, video && video.id);
     } catch (e) {
@@ -510,7 +512,7 @@
   function counts() {
     const n = { covered: 0, removed: 0 };
     for (const card of document.querySelectorAll("[data-tv-state]")) {
-      if (!inView(card)) continue;
+      if (!inView(card) || card.matches(S.NOTIFICATION)) continue; // bell menu: not this page
       const s = card.getAttribute("data-tv-state");
       if (s === "covered") n.covered++;
       else if (s === "removed") n.removed++;
