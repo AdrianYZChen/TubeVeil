@@ -253,3 +253,43 @@ test("search Shorts item: thumbnail, title, views + date", () => {
   assert.equal(parts.channel.length, 0);
   assert.equal(text(parts.meta[0]), "540K views · 4w ago");
 });
+
+// ---------- v0.2: search watch card (film panel) ----------
+
+function watchCardCards() {
+  const doc = new JSDOM(searchPageHtml({ watchCard: true })).window.document;
+  const panel = doc.querySelector("ytd-universal-watch-card-renderer");
+  return findCards(doc.body).filter((c) => panel.contains(c));
+}
+
+test("watch card: header, hero and 5 listed videos are separate cards", () => {
+  const cards = watchCardCards();
+  assert.deepEqual(cards.map((c) => c.tagName.toLowerCase()), [
+    "ytd-watch-card-rich-header-renderer",
+    "ytd-watch-card-hero-video-renderer",
+    ...Array(5).fill("ytd-watch-card-compact-video-renderer"),
+  ]);
+  const [header, hero, item] = cards.map(extractVideo);
+  const film = { id: "iUmHyeNfcXo", title: "Avengers: Doomsday", channel: "", kind: "video" };
+  assert.deepEqual(header, film, "the film's name is the title, not a channel");
+  assert.deepEqual(hero, film, "the hero borrows the header's name");
+  assert.deepEqual(item, {
+    id: "iFl4YeX6jmc",
+    title: "Avengers: Doomsday | Official Trailer | In Theaters December 18",
+    channel: "Marvel Entertainment",
+    kind: "video",
+  });
+});
+
+test("watch card parts", () => {
+  const [header, hero, item] = watchCardCards().map(findParts);
+  assert.match(text(header.title[0]), /^Avengers: Doomsday/); // (a hidden tooltip repeats it)
+  assert.equal(header.channel.length, 0, "film name is claimed by title first");
+  assert.equal(text(header.meta[0]), "2026 film");
+  const heroThumbs = hero.thumbnail.map((e) => e.id || e.tagName.toLowerCase());
+  assert.ok(heroThumbs.includes("hero-image") && heroThumbs.includes("call-to-action-button"), heroThumbs.join());
+  assert.equal(item.thumbnail.length, 1);
+  assert.match(text(item.title[0]), /^Avengers: Doomsday \| Official Trailer/);
+  assert.equal(text(item.channel[0]), "Marvel Entertainment");
+  assert.equal(text(item.meta[0]), "24M • 4mo ago");
+});

@@ -827,3 +827,53 @@ test("search: a new query doesn't touch the old results until YouTube finishes n
   assert.ok(covered(first), "too broad for the new query");
   t.close();
 });
+
+// ---------- v0.2: search watch card ----------
+
+const panelCards = (t) => {
+  const panel = t.doc.querySelector("ytd-universal-watch-card-renderer");
+  return t.w.TubeVeil.selectors.findCards(panel);
+};
+
+test("watch card: a filter covers the header, hero and matching listed videos", async () => {
+  const t = await setup(cfg([reveal("doomsday", { thumbnail: true, title: true })]), searchPageHtml({ watchCard: true }), searchUrl("avengers"));
+  const cards = panelCards(t);
+  assert.equal(cards.length, 7);
+  for (const c of cards) assert.ok(covered(c), c.tagName);
+  const [header, hero] = cards;
+  assert.deepEqual(coverMap(header), [["ytd-channel-name", "title"]]);
+  assert.ok(coverMap(hero).some(([, part]) => part === "thumbnail"));
+  t.close();
+});
+
+test("watch card: 'Play trailer' is blocked even when the image isn't covered", async () => {
+  const t = await setup(cfg([reveal("doomsday", { title: true })]), searchPageHtml({ watchCard: true }), searchUrl("avengers"));
+  const hero = panelCards(t)[1];
+  assert.ok(covered(hero));
+  for (const b of hero.querySelectorAll("#call-to-action-button button, #call-to-action-button tp-yt-paper-button")) {
+    assert.ok(click(t.w, b), "blocked");
+  }
+  assert.ok(click(t.w, hero.querySelector("#hero-image")), "hero image blocked");
+  t.close();
+});
+
+test("watch card: unhiding the header also unhides the hero (same video)", async () => {
+  const t = await setup(cfg([reveal("doomsday")]), searchPageHtml({ watchCard: true }), searchUrl("avengers"));
+  const [header, hero] = panelCards(t);
+  click(t.w, labelOf(header));
+  await tick();
+  assert.ok(!covered(header));
+  assert.ok(!covered(hero));
+  assert.ok(covered(panelCards(t)[2]), "listed videos are other videos");
+  t.close();
+});
+
+test("watch card: not counted in the too-broad check", async () => {
+  // 'doomsday' matches all 7 panel cards but none of the 6 main results:
+  // removed as usual, not softened.
+  const t = await setup(cfg([f("doomsday")]), searchPageHtml({ watchCard: true }), searchUrl("avengers"));
+  for (const c of panelCards(t)) assert.ok(removed(c), c.tagName);
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.deepEqual(JSON.parse(JSON.stringify(n.search.softened)), []);
+  t.close();
+});

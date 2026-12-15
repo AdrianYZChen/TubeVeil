@@ -30,26 +30,46 @@
   // no channel name on these cards.
   const SHORTS_LOCKUP = "ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2";
 
+  // SEARCH watch card: a film/show/artist panel in a right-hand column
+  // (search-watch-card.html). It has a header (the film's name, which YouTube
+  // puts in a ytd-channel-name, plus "2026 film"), a hero image with a "Play
+  // trailer" button, and a list of compact videos. Nothing wraps just header +
+  // hero, so header, hero and each listed video are separate cards; header and
+  // hero both take the film's name as their title.
+  const WATCH_CARD = "ytd-universal-watch-card-renderer";
+  const WATCH_CARD_HEADER = "ytd-watch-card-rich-header-renderer";
+  const WATCH_CARD_HERO = "ytd-watch-card-hero-video-renderer";
+  const WATCH_CARD_ITEM = "ytd-watch-card-compact-video-renderer";
+
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
     "ytd-video-renderer", // SEARCH result
     "grid-shelf-view-model .ytGridShelfViewModelGridShelfItem", // SEARCH Shorts shelf item (wraps a Shorts lockup)
+    WATCH_CARD_HEADER, // SEARCH watch card
+    WATCH_CARD_HERO,
+    WATCH_CARD_ITEM,
     "ytd-watch-next-secondary-results-renderer yt-lockup-view-model", // sidebar
     "ytd-compact-video-renderer", // LEGACY sidebar
   ];
 
   // Cover targets. Every selector is applied and the matches are combined
   // (nested matches collapse to the outermost), so new and legacy can coexist.
+  // An element listed under two parts belongs to the first (e.g. the watch
+  // card's film name is a ytd-channel-name, but it is the title).
   const PARTS = {
     thumbnail: [
       "yt-thumbnail-view-model",
-      "ytd-thumbnail", // LEGACY
+      "ytd-thumbnail", // SEARCH (and LEGACY)
+      WATCH_CARD_HERO + " #hero-image",
+      WATCH_CARD_HERO + " #call-to-action-button", // "Play trailer", over the image
     ],
     title: [
       "yt-lockup-metadata-view-model h3",
       "ytm-shorts-lockup-view-model h3", // Shorts
       "#video-title", // SEARCH (and LEGACY)
       "ytd-video-renderer .metadata-snippet-container", // SEARCH: description snippet, can spoil like the title
+      WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
+      WATCH_CARD_ITEM + " .title-wrapper",
     ],
     channel: [
       "yt-decorated-avatar-view-model", // avatar
@@ -57,6 +77,7 @@
       FIRST_ROW + VERIFIED_ICON,
       "ytd-channel-name", // SEARCH (and LEGACY)
       "#channel-thumbnail", // SEARCH avatar
+      WATCH_CARD_ITEM + " .byline",
       "#avatar-link", // LEGACY
     ],
     meta: [
@@ -67,20 +88,25 @@
       META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
       ".shortsLockupViewModelHostMetadataSubhead", // Shorts: view count
       "#metadata-line", // SEARCH (and LEGACY): views, date
+      WATCH_CARD_HEADER + " #watch-card-subtitle", // "2026 film"
+      WATCH_CARD_ITEM + " .subtitle", // views, date
     ],
   };
 
   // Where extractVideo reads text from; the first selector that matches wins.
   const TEXT_SOURCES = {
-    title: [".ytLockupMetadataViewModelTitle", "#video-title"],
+    title: [".ytLockupMetadataViewModelTitle", "#video-title", WATCH_CARD_ITEM + " .title"],
     titleAttr: ["yt-lockup-metadata-view-model h3[title]", "#video-title[title]"],
-    channel: [CHANNEL_NAME, "ytd-channel-name #text"],
+    channel: [CHANNEL_NAME, "ytd-channel-name #text", WATCH_CARD_ITEM + " .byline"],
+    watchCardName: [WATCH_CARD_HEADER + " ytd-channel-name #text"],
     shortsTitle: ["ytm-shorts-lockup-view-model h3"],
     shortsTitleAttr: ["ytm-shorts-lockup-view-model h3 a[title]"],
   };
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
   const SHORTS_LINK = 'a[href*="/shorts/"]';
+  // Any element with a watch address (the watch card hero is a <div href>).
+  const ANY_WATCH_HREF = '[href*="/watch?v="]';
   // Any link that opens a video (blocked on covered cards).
   const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK;
   // Cards that are never videos, even if a watch link appears inside them.
@@ -89,6 +115,10 @@
   // Controls on a covered card that stay usable: channel link, avatar, ⋮ menu.
   // Everything else on a covered card (anything that opens the video) is blocked.
   const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="]):not([href*="/shorts/"])'];
+  // Buttons that play the video, so never safe on a covered card.
+  const PLAY_CONTROLS = ["ytd-call-to-action-button-renderer"];
+  // Cards that aren't search results proper; left out of the too-broad count.
+  const SEARCH_SIDE_PANELS = [WATCH_CARD];
 
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
   const SKIP_SELECTOR = SKIP.join(", ");
@@ -191,11 +221,22 @@
     return { id, title, channel: "", kind: "short" };
   }
 
+  // Watch card header or hero -> { id, title: film name, channel: "", kind: "video" }.
+  function extractWatchCardHead(card) {
+    const link = card.querySelector(ANY_WATCH_HREF);
+    const id = link && videoIdFromHref(link.getAttribute("href"));
+    if (!id) return null;
+    const panel = card.closest(WATCH_CARD) || card;
+    const name = first(panel, TEXT_SOURCES.watchCardName);
+    return { id, title: cleanText(name && name.textContent), channel: "", kind: "video" };
+  }
+
   // -> { id, title, channel, kind: "video" | "short" }, or null for non-videos
   // (ads, posts, playlists).
   function extractVideo(card) {
     if (!card || !card.querySelector) return null;
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
+    if (card.matches(WATCH_CARD_HEADER + ", " + WATCH_CARD_HERO)) return extractWatchCardHead(card);
 
     const link = card.querySelector(WATCH_LINK);
     const id = link && videoIdFromHref(link.getAttribute("href"));
@@ -222,12 +263,14 @@
   // -> { thumbnail: [el…], title: [el…], channel: [el…], meta: [el…] }
   function findParts(card) {
     const parts = {};
+    const claimed = new Set();
     for (const [name, selectors] of Object.entries(PARTS)) {
       const els = [];
       for (const s of selectors) {
-        for (const el of card.querySelectorAll(s)) if (!els.includes(el)) els.push(el);
+        for (const el of card.querySelectorAll(s)) if (!els.includes(el) && !claimed.has(el)) els.push(el);
       }
       parts[name] = outermost(els);
+      for (const el of els) claimed.add(el);
     }
     return parts;
   }
@@ -242,6 +285,8 @@
     SKIP,
     HOVER_PREVIEW,
     SAFE_CONTROLS,
+    PLAY_CONTROLS,
+    SEARCH_SIDE_PANELS,
     surfaceFor,
     searchQueryFor,
     findCards,

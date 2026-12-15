@@ -27,6 +27,8 @@
   const BROAD_MIN_RESULTS = 4;
   const LABEL_CLASS = "tv-label";
   const SAFE_SELECTOR = S.SAFE_CONTROLS.join(", ");
+  const PLAY_SELECTOR = S.PLAY_CONTROLS.join(", ");
+  const SIDE_PANEL_SELECTOR = S.SEARCH_SIDE_PANELS.join(", ");
 
   const state = {
     cfg: null,
@@ -200,7 +202,7 @@
     if (candidates.length === 0) return false;
     const videos = [];
     for (const card of S.findCards(document)) {
-      if (!inView(card)) continue;
+      if (!inView(card) || card.closest(SIDE_PANEL_SELECTOR)) continue;
       const v = S.extractVideo(card);
       if (v && activeFor(v)) videos.push(v);
     }
@@ -351,6 +353,7 @@
     sessionUnhidden.add(id);
     html.removeAttribute("data-tv-no-preview");
     processCard(card, true);
+    rescanAll(true); // other cards for the same video (watch card header + hero)
   }
 
   // --- 6. Which covered card does an event belong to? ---
@@ -392,7 +395,7 @@
     if (card) {
       if (!isCovered(card)) return { card: null, blocked: false };
       const safe = t.closest(SAFE_SELECTOR);
-      const usable = safe && card.contains(safe) && !t.closest("[data-tv-cover]");
+      const usable = safe && card.contains(safe) && !t.closest("[data-tv-cover]") && !t.closest(PLAY_SELECTOR);
       return { card, blocked: !usable };
     }
     const over = overlaidCard(t, e);

@@ -28,17 +28,25 @@ function pageBody() {
   );
 }
 
-// A search results page: one video result and a Shorts shelf.
-function searchBody() {
+// A search results page: one video result and a Shorts shelf, plus (with
+// watchCard) the film panel in the right-hand column.
+function searchBody({ watchCard = false } = {}) {
   return (
-    '<ytd-search><ytd-section-list-renderer><div id="contents"><ytd-item-section-renderer><div id="contents">' +
+    "<ytd-search><ytd-two-column-search-results-renderer>" +
+    '<div id="primary"><ytd-section-list-renderer><div id="contents"><ytd-item-section-renderer><div id="contents">' +
     fixture("search-video.html") +
     fixture("search-shorts-shelf.html") +
-    "</div></ytd-item-section-renderer></div></ytd-section-list-renderer></ytd-search>"
+    "</div></ytd-item-section-renderer></div></ytd-section-list-renderer></div>" +
+    (watchCard
+      ? '<div id="secondary"><ytd-secondary-search-container-renderer><div id="contents">' +
+        fixture("search-watch-card.html") +
+        "</div></ytd-secondary-search-container-renderer></div>"
+      : "") +
+    "</ytd-two-column-search-results-renderer></ytd-search>"
   );
 }
-function searchPageHtml() {
-  return "<!DOCTYPE html><html><head></head><body>" + searchBody() + "</body></html>";
+function searchPageHtml(opts) {
+  return "<!DOCTYPE html><html><head></head><body>" + searchBody(opts) + "</body></html>";
 }
 
 function pageHtml() {
