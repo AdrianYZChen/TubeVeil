@@ -246,3 +246,41 @@ code {
 @media (max-width: 720px) {
   .test-inputs { grid-template-columns: 1fr; }
 }
+
+/* Secondary and link-style buttons */
+button.secondary {
+  background: transparent;
+  color: inherit;
+  border-color: var(--line);
+}
+button.secondary:hover { border-color: var(--accent); }
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* "Deleted x · Undo" */
+.undo {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* Export / import */
+.backup { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.import-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.import-panel p { margin: 0 0 8px; }
+.import-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.import-message { margin: 8px 0 0; }
+.import-message.error { color: var(--error); }
+.import-message.ok { color: var(--muted); }

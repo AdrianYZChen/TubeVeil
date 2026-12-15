@@ -258,6 +258,57 @@
     return clean;
   }
 
+  // ---------- Import / export (options page) ----------
+  // A settings file is { tubeveil: 1, exported: ISO date, config: readable config }.
+  // Import also takes a bare config (readable or compact form).
+  const EXPORT_FORMAT = 1;
+
+  function exportData(cfg, now = new Date()) {
+    return { tubeveil: EXPORT_FORMAT, exported: now.toISOString(), config: normalizeConfig(cfg) };
+  }
+
+  // File text -> normalised config. Throws an Error with a user-facing message.
+  function parseImport(text) {
+    let raw;
+    try {
+      raw = JSON.parse(String(text).replace(/^\uFEFF/, ""));
+    } catch (_) {
+      throw new Error("This file isn't valid JSON.");
+    }
+    const body = isObject(raw) && isObject(raw.config) ? raw.config : raw;
+    const decoded = decodeStored(body);
+    if (!isObject(decoded) || !Array.isArray(decoded.filters)) {
+      throw new Error("This doesn't look like a TubeVeil settings file.");
+    }
+    return normalizeConfig(decoded);
+  }
+
+  // Same filter = same pattern (ignoring surrounding space and case) and mode.
+  function filterKey(f) {
+    return f.mode + "|" + f.pattern.trim().toLowerCase();
+  }
+
+  // Adds the imported filters that `mine` doesn't already have; keeps my
+  // general settings. -> { config, added, skipped }
+  function mergeConfigs(mine, imported) {
+    const base = normalizeConfig(mine);
+    const have = new Set(base.filters.map(filterKey));
+    let added = 0;
+    let skipped = 0;
+    for (const f of normalizeConfig(imported).filters) {
+      const key = filterKey(f);
+      if (have.has(key)) {
+        skipped++;
+        continue;
+      }
+      have.add(key);
+      base.filters.push(f);
+      added++;
+    }
+    // normalizeConfig gives clashing ids fresh ones.
+    return { config: normalizeConfig(base), added, skipped };
+  }
+
   const api = {
     STORAGE_KEY,
     DEFAULT_CONFIG,
@@ -272,6 +323,9 @@
     normalizeConfig,
     loadConfig,
     saveConfig,
+    exportData,
+    parseImport,
+    mergeConfigs,
   };
   TubeVeil.config = api;
   if (typeof module !== "undefined") module.exports = api;

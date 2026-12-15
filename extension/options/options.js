@@ -28,7 +28,20 @@
     testChannel: $("test-channel"),
     testQuery: $("test-query"),
     testResult: $("test-result"),
+    undo: $("undo"),
+    undoText: $("undo-text"),
+    undoButton: $("undo-button"),
+    exportButton: $("export"),
+    importButton: $("import"),
+    importFile: $("import-file"),
+    importPanel: $("import-panel"),
+    importSummary: $("import-summary"),
+    importMerge: $("import-merge"),
+    importReplace: $("import-replace"),
+    importCancel: $("import-cancel"),
+    importMessage: $("import-message"),
   };
+  const UNDO_MS = 8000;
 
   let cfg = C.normalizeConfig(undefined); // working copy, may hold not-yet-saved edits
   // Our recent writes, to recognise them coming back via onChanged (several,
@@ -223,12 +236,46 @@
     const btn = e.target.closest('[data-action="delete"]');
     if (!btn) return;
     const tr = btn.closest("tr[data-id]");
-    cfg.filters = cfg.filters.filter((f) => f.id !== tr.dataset.id);
+    const index = cfg.filters.findIndex((f) => f.id === tr.dataset.id);
+    if (index < 0) return;
+    const [deleted] = cfg.filters.splice(index, 1);
     const next = tr.nextElementSibling || tr.previousElementSibling;
     tr.remove();
     updateFilterCount();
+    offerUndo(deleted, index);
     // Keep keyboard focus somewhere sensible.
     (next ? next.querySelector('[data-action="delete"]') : ui.addPattern).focus();
+    changed();
+  });
+
+  // ---------- Undo the last delete ----------
+
+  let lastDeleted = null; // { filter, index }
+  let undoTimer = null;
+
+  function offerUndo(filter, index) {
+    lastDeleted = { filter, index };
+    ui.undoText.textContent = 'Deleted "' + filter.pattern + '".'; // user data: textContent
+    ui.undo.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(hideUndo, UNDO_MS);
+  }
+
+  function hideUndo() {
+    clearTimeout(undoTimer);
+    lastDeleted = null;
+    ui.undo.hidden = true;
+  }
+
+  ui.undoButton.addEventListener("click", () => {
+    if (!lastDeleted) return;
+    const { filter, index } = lastDeleted;
+    hideUndo();
+    if (filterById(filter.id)) return; // already back (e.g. from another window)
+    cfg.filters.splice(Math.min(index, cfg.filters.length), 0, filter);
+    renderFilters();
+    const row = [...ui.rows.children].find((tr) => tr.dataset.id === filter.id);
+    if (row) row.querySelector('[data-field="pattern"]').focus();
     changed();
   });
 
@@ -261,6 +308,86 @@
     ui.addPattern.classList.toggle("invalid", !!text && kind === "error");
     ui.addPattern.classList.toggle("warning", !!text && kind === "warning");
   }
+
+  // ---------- Export / import ----------
+
+  ui.exportButton.addEventListener("click", () => {
+    const data = JSON.stringify(C.exportData(cfg), null, 2);
+    const a = document.createElement("a");
+    a.href = "data:application/json;charset=utf-8," + encodeURIComponent(data);
+    a.download = "tubeveil-settings-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+
+  let pendingImport = null; // parsed config waiting for "add" or "replace"
+
+  function showImportMessage(text, kind) {
+    ui.importMessage.textContent = text || "";
+    ui.importMessage.hidden = !text;
+    ui.importMessage.className = "import-message" + (kind ? " " + kind : "");
+  }
+
+  function closeImport() {
+    pendingImport = null;
+    ui.importPanel.hidden = true;
+    ui.importFile.value = "";
+  }
+
+  ui.importButton.addEventListener("click", () => ui.importFile.click());
+
+  ui.importFile.addEventListener("change", async () => {
+    const file = ui.importFile.files && ui.importFile.files[0];
+    if (!file) return;
+    showImportMessage(null);
+    try {
+      pendingImport = C.parseImport(await file.text());
+    } catch (e) {
+      closeImport();
+      showImportMessage("Couldn't import: " + String((e && e.message) || e), "error");
+      return;
+    }
+    const n = pendingImport.filters.length;
+    const fresh = C.mergeConfigs(cfg, pendingImport).added;
+    ui.importSummary.textContent =
+      "The file has " + n + " filter" + (n === 1 ? "" : "s") + ", " + fresh + " not in your list. " +
+      "Add them to your filters, or replace all your filters and settings with the file's?";
+    ui.importPanel.hidden = false;
+    ui.importMerge.focus();
+  });
+
+  function applyImport(next, message) {
+    if (C.storageBytes(next) > C.QUOTA_BYTES_PER_ITEM) {
+      showImportMessage("Couldn't import: the result is too big for Chrome's sync storage. Remove some filters first.", "error");
+      return;
+    }
+    closeImport();
+    hideUndo();
+    clearTimeout(saveTimer);
+    cfg = next;
+    renderAll();
+    changed();
+    showImportMessage(message, "ok");
+  }
+
+  ui.importMerge.addEventListener("click", () => {
+    if (!pendingImport) return;
+    const { config, added, skipped } = C.mergeConfigs(cfg, pendingImport);
+    applyImport(
+      config,
+      "Added " + added + " filter" + (added === 1 ? "" : "s") + (skipped ? " (" + skipped + " already in your list)." : ".")
+    );
+  });
+  ui.importReplace.addEventListener("click", () => {
+    if (!pendingImport) return;
+    const n = pendingImport.filters.length;
+    applyImport(pendingImport, "Replaced your settings with the file's (" + n + " filter" + (n === 1 ? "" : "s") + ").");
+  });
+  ui.importCancel.addEventListener("click", () => {
+    closeImport();
+    ui.importButton.focus();
+  });
 
   // ---------- Test box ----------
 
@@ -338,6 +465,7 @@
     clearTimeout(saveTimer);
     saveTimer = null;
     cfg = incoming;
+    hideUndo();
     renderAll();
     setStatus("Updated from another window", "ok");
   });

@@ -255,3 +255,47 @@ test("per-filter search mode: defaults to auto, bad values fixed, old compact fi
   const old = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", f: [["a", "x", 3]] });
   assert.equal(old.filters[0].search, "auto");
 });
+
+test("export -> import round-trips the whole config", () => {
+  const { exportData, parseImport } = require("../extension/src/config.js");
+  const cfg = normalizeConfig({
+    enabled: false,
+    style: { blurPx: 9, color: "#abcdef" },
+    surfaces: { search: false },
+    filters: [{ id: "a", pattern: "x", mode: "remove" }, { id: "b", pattern: "猫", fields: ["channel"], style: "solid" }],
+  });
+  const file = JSON.stringify(exportData(cfg, new Date("2026-12-16T00:00:00Z")));
+  assert.match(file, /"tubeveil":1/);
+  assert.deepEqual(parseImport(file), cfg);
+  // A bare config, the compact stored form, and a BOM are accepted too.
+  assert.deepEqual(parseImport(JSON.stringify(cfg)), cfg);
+  assert.deepEqual(parseImport(JSON.stringify(encodeConfig(cfg))), cfg);
+  assert.deepEqual(parseImport("\uFEFF" + file), cfg);
+});
+
+test("parseImport rejects files that aren't TubeVeil settings", () => {
+  const { parseImport } = require("../extension/src/config.js");
+  assert.throws(() => parseImport("not json"), /valid JSON/);
+  for (const bad of ["{}", "[]", "null", '{"config":{"enabled":true}}', '{"filters":"x"}']) {
+    assert.throws(() => parseImport(bad), /TubeVeil settings/, bad);
+  }
+});
+
+test("mergeConfigs adds new filters, skips duplicates, keeps my settings and unique ids", () => {
+  const { mergeConfigs } = require("../extension/src/config.js");
+  const mine = normalizeConfig({ style: { blurPx: 20 }, filters: [{ id: "a", pattern: "Spoiler" }, { id: "b", pattern: "x", mode: "remove" }] });
+  const theirs = normalizeConfig({
+    style: { blurPx: 5 },
+    filters: [
+      { id: "a", pattern: " spoiler " }, // duplicate (case, spaces)
+      { id: "b", pattern: "x" }, // same pattern, other mode: added
+      { id: "c", pattern: "new" },
+    ],
+  });
+  const { config, added, skipped } = mergeConfigs(mine, theirs);
+  assert.equal(added, 2);
+  assert.equal(skipped, 1);
+  assert.equal(config.style.blurPx, 20);
+  assert.deepEqual(config.filters.map((f) => f.pattern), ["Spoiler", "x", "x", "new"]);
+  assert.equal(new Set(config.filters.map((f) => f.id)).size, 4);
+});
