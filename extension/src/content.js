@@ -365,15 +365,24 @@
   }
 
   // --- Observe ---
+  const isOurLabel = (n) => n.nodeType === 1 && n.classList.contains(LABEL_CLASS);
+
   const observer = new MutationObserver((mutations) => {
+    let any = false;
     for (const m of mutations) {
+      const target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      // Skip our own changes (adding a label, updating its text) so covered
+      // cards aren't processed twice. A label *removed* by YouTube is not
+      // skipped: the card is re-checked and the label restored.
+      if (target && target.closest("." + LABEL_CLASS)) continue;
       if (m.type === "childList") {
+        if (m.removedNodes.length === 0 && m.addedNodes.length > 0 && [...m.addedNodes].every(isOurLabel)) continue;
         for (const n of m.addedNodes) if (n.nodeType === 1) addedQueue.add(n);
       }
-      const target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
       if (target) touchedQueue.add(target);
+      any = true;
     }
-    schedule();
+    if (any) schedule();
   });
   observer.observe(html, {
     childList: true,
@@ -385,4 +394,27 @@
 
   // YouTube is a single-page app; re-check everything after each navigation.
   window.addEventListener("yt-navigate-finish", () => rescanAll(false), true);
+
+  // --- Popup: how many cards are covered / removed on the page in view. ---
+  // YouTube keeps earlier pages (e.g. the home grid while watching) in the DOM
+  // with the `hidden` attribute; those cards aren't counted.
+  function counts() {
+    const n = { covered: 0, removed: 0 };
+    for (const card of document.querySelectorAll("[data-tv-state]")) {
+      if (card.parentElement && card.parentElement.closest("[hidden]")) continue;
+      const s = card.getAttribute("data-tv-state");
+      if (s === "covered") n.covered++;
+      else if (s === "removed") n.removed++;
+    }
+    return n;
+  }
+  try {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg && msg.type === "tubeveil:counts") {
+        sendResponse(Object.assign(counts(), { enabled: !!(state.cfg && state.cfg.enabled) }));
+      }
+    });
+  } catch (_) {
+    // Extension context gone; the popup will say the tab needs a reload.
+  }
 })();

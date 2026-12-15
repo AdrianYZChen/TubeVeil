@@ -29,7 +29,37 @@ function fakeChrome(initialConfig) {
         },
       },
     },
+    // runtime + tabs, for the content script's message handler and the popup.
+    _messageListeners: [],
+    _optionsOpened: 0,
+    _tabs: [], // what tabs.query resolves to
+    _sendMessage: async () => {
+      throw new Error("Could not establish connection. Receiving end does not exist.");
+    },
+    runtime: {
+      onMessage: {
+        addListener(l) {
+          chrome._messageListeners.push(l);
+        },
+      },
+      openOptionsPage() {
+        chrome._optionsOpened++;
+      },
+    },
+    tabs: {
+      async query() {
+        return chrome._tabs;
+      },
+      sendMessage(tabId, msg) {
+        return chrome._sendMessage(tabId, msg);
+      },
+    },
   };
+  // Deliver a message to the page's runtime.onMessage listeners, like Chrome would.
+  chrome._deliver = (msg) =>
+    new Promise((resolve) => {
+      for (const l of chrome._messageListeners) l(msg, {}, resolve);
+    });
   return chrome;
 }
 

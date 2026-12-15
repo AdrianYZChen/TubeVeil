@@ -536,3 +536,31 @@ test("invalid regex is ignored", async () => {
   assert.ok(home.hasAttribute("data-tv-done"));
   t.close();
 });
+
+test("popup counts: covered and removed cards on the page in view", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal"), f("cia", "remove")]));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(await t.w.chrome._deliver({ type: "tubeveil:counts" }))),
+    { covered: 1, removed: 1, enabled: true }
+  );
+  // YouTube keeps the previous page in the DOM with `hidden`: not counted.
+  t.doc.querySelector("ytd-rich-grid-renderer").setAttribute("hidden", "");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.equal(n.covered, 0);
+  assert.equal(n.removed, 1);
+  // Other messages are ignored (no response).
+  let answered = false;
+  for (const l of t.w.chrome._messageListeners) l({ type: "something-else" }, {}, () => (answered = true));
+  assert.equal(answered, false);
+  t.close();
+});
+
+test("a label removed by the page is restored", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  const label = [...home.children].find((c) => c.classList.contains("tv-label"));
+  label.remove();
+  await tick();
+  assert.ok([...home.children].some((c) => c.classList.contains("tv-label")));
+  t.close();
+});
