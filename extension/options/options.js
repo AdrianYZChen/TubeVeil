@@ -26,6 +26,7 @@
     rowTemplate: $("row-template"),
     testTitle: $("test-title"),
     testChannel: $("test-channel"),
+    testQuery: $("test-query"),
     testResult: $("test-result"),
   };
 
@@ -150,6 +151,7 @@
     tr.querySelector('[data-field="mode"]').value = f.mode;
     for (const box of tr.querySelectorAll('[data-field="cover"]')) box.checked = !!f.cover[box.value];
     tr.querySelector('[data-field="style"]').value = f.style;
+    tr.querySelector('[data-field="search"]').value = f.search;
     tr.querySelector('[data-field="enabled"]').checked = f.enabled;
     syncRow(tr, f);
     return tr;
@@ -201,6 +203,8 @@
       f.cover[el.value] = el.checked;
     } else if (field === "style") {
       f.style = el.value;
+    } else if (field === "search") {
+      f.search = el.value;
     } else if (field === "enabled") {
       f.enabled = el.checked;
     } else {
@@ -263,13 +267,16 @@
   function updateTest() {
     const title = ui.testTitle.value;
     const channel = ui.testChannel.value;
+    const query = ui.testQuery.value;
     const out = ui.testResult;
     out.textContent = "";
     if (!title.trim() && !channel.trim()) {
       out.appendChild(textEl("p", "hint", "Type a title or channel to see what TubeVeil would do."));
       return;
     }
-    const r = M.evaluate({ id: "test", title, channel }, M.compileFilters(cfg.filters));
+    const compiled = M.compileFilters(cfg.filters);
+    const ctx = query.trim() ? M.searchContext(query, compiled) : undefined;
+    const r = M.evaluate({ id: "test", title, channel }, compiled, ctx);
     const names = { none: "Shown", cover: "Covered", remove: "Removed" };
     out.appendChild(textEl("span", "pill " + r.action, names[r.action]));
 
@@ -277,8 +284,17 @@
       const parts = M.PART_NAMES.filter((p) => r.parts[p]).map((p) => PART_LABELS[p] + " (" + r.styles[p] + ")");
       out.appendChild(textEl("span", "detail", "Covers: " + (parts.length ? parts.join(", ") : "nothing (label only)")));
     }
-    if (r.labels.length) {
-      out.appendChild(textEl("span", "detail", "Matched: " + r.labels.map((l) => '"' + l + '"').join(", ")));
+    const quoted = (list) => list.map((l) => '"' + l + '"').join(", ");
+    if (r.labels.length) out.appendChild(textEl("span", "detail", "Matched: " + quoted(r.labels)));
+    if (r.softened.length) {
+      out.appendChild(textEl("span", "detail", "Covered instead of removed (related to the search): " + quoted(r.softened)));
+    }
+    if (ctx) {
+      const paused = compiled.filter((cf) => cf && ctx.paused.has(cf.filter.id) && cf.filter.enabled).map((cf) => cf.label);
+      if (paused.length) out.appendChild(textEl("span", "detail", "Paused for this search: " + quoted(paused)));
+      out.appendChild(
+        textEl("span", "detail", "On a real search page, a Remove filter that would hide more than half the results also covers instead.")
+      );
     }
     if (!cfg.enabled) out.appendChild(textEl("span", "detail warn", "TubeVeil is turned off, so nothing is applied right now."));
   }
@@ -292,6 +308,7 @@
 
   ui.testTitle.addEventListener("input", updateTest);
   ui.testChannel.addEventListener("input", updateTest);
+  ui.testQuery.addEventListener("input", updateTest);
 
   // ---------- Load + external changes ----------
 

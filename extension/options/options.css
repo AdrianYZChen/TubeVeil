@@ -153,6 +153,9 @@ input.switch:checked::after { transform: translateX(14px); }
 .surfaces { border: 0; padding: 0; margin: 16px 0 6px; display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
 .surfaces legend { float: left; margin-right: 8px; font-weight: 600; padding: 0; }
 
+.mode-cell select { display: block; width: 100%; min-width: 9.5em; }
+.mode-cell select + select { margin-top: 4px; font-size: 12px; color: var(--muted); }
+
 .style-controls { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-top: 8px; }
 .inline { display: inline-flex; gap: 10px; align-items: center; }
 .inline output { min-width: 3.5em; color: var(--muted); font-variant-numeric: tabular-nums; }

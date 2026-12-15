@@ -363,3 +363,25 @@ test("surface switches render and save", async () => {
   assert.equal(t.raw().s, 16);
   t.close();
 });
+
+test("'In search' select is saved; the test box can simulate a search", async () => {
+  const t = await setup({
+    filters: [
+      { id: "a", pattern: "elden ring", mode: "remove" },
+      { id: "b", pattern: "ring of fire", mode: "remove" },
+    ],
+  });
+  t.type(t.$("test-title"), "Elden Ring of Fire");
+  assert.match(t.$("test-result").textContent, /Removed/);
+  t.type(t.$("test-query"), "elden ring dlc");
+  const out = t.$("test-result").textContent;
+  assert.match(out, /Covered/);
+  assert.match(out, /Covered instead of removed \(related to the search\): "ring of fire"/);
+  assert.match(out, /Paused for this search: "elden ring"/);
+
+  t.select(t.field(t.rows()[1], "search"), "always");
+  assert.match(t.$("test-result").textContent, /Removed/);
+  await tick(SAVE_WAIT);
+  assert.deepEqual(t.stored().filters.map((f) => f.search), ["auto", "always"]);
+  t.close();
+});

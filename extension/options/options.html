@@ -84,6 +84,7 @@
           <li>Wrap a pattern in slashes for a regular expression, e.g. <code>/\bgta ?6\b/</code>. Regexes are always case-insensitive.</li>
           <li><strong>Reveal</strong> covers the parts you tick, with blur or a solid colour, and shows a hover label to unhide the video. <strong>Remove</strong> hides the video completely.</li>
           <li>If several filters match one video, Remove wins; otherwise the covered parts add up, and a part covered by both a blur and a solid filter is solid.</li>
+          <li><strong>In search results</strong> (Search: auto), a filter that matches what you searched for is paused for that search, so searching <code>elden ring</code> shows Elden Ring videos. A Remove filter that only shares a word with your search, or that would hide more than half the results, covers them instead of removing them. Set a filter to <strong>Search: always</strong> for strict spoiler protection.</li>
         </ul>
       </details>
     </section>
@@ -94,6 +95,7 @@
       <div class="test-inputs">
         <label class="stack">Title <input id="test-title" type="text" spellcheck="false"></label>
         <label class="stack">Channel <input id="test-channel" type="text" spellcheck="false"></label>
+        <label class="stack">Searched for (optional) <input id="test-query" type="text" spellcheck="false" placeholder="Leave empty for Home / Up next"></label>
       </div>
       <div id="test-result" class="test-result" aria-live="polite"></div>
     </section>
@@ -108,10 +110,14 @@
         <label class="chip"><input type="checkbox" data-field="fields" value="title"> Title</label>
         <label class="chip"><input type="checkbox" data-field="fields" value="channel"> Channel</label>
       </td>
-      <td>
+      <td class="mode-cell">
         <select data-field="mode" aria-label="Mode">
           <option value="reveal">Reveal</option>
           <option value="remove">Remove</option>
+        </select>
+        <select data-field="search" aria-label="In search results" title="Auto: paused when you search for this keyword; a Remove filter related to your search covers instead. Always: applied in search like everywhere else.">
+          <option value="auto">Search: auto</option>
+          <option value="always">Search: always</option>
         </select>
       </td>
       <td class="cover-cell">

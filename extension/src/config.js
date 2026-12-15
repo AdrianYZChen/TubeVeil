@@ -9,6 +9,9 @@
   const FIELDS = ["title", "channel"];
   const MODES = ["reveal", "remove"];
   const STYLE_TYPES = ["blur", "solid"];
+  // On search pages: "auto" = paused or softened when related to the query
+  // (matcher.searchRelation); "always" = applied as everywhere else.
+  const SEARCH_MODES = ["auto", "always"];
   const PART_NAMES = ["thumbnail", "title", "channel", "meta"];
   // Where filters apply, each with its own switch. Pages are told apart by
   // address (see selectors.surfaceFor); "shorts" covers Shorts cards anywhere.
@@ -52,6 +55,7 @@
       mode: "reveal",
       cover: Object.assign({}, DEFAULT_COVER),
       style: "blur",
+      search: "auto",
       enabled: true,
     };
   }
@@ -84,6 +88,7 @@
       mode: MODES.includes(raw.mode) ? raw.mode : "reveal",
       cover,
       style: STYLE_TYPES.includes(raw.style) ? raw.style : fallbackStyle,
+      search: SEARCH_MODES.includes(raw.search) ? raw.search : "auto",
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
     };
   }
@@ -107,6 +112,7 @@
     meta: 64,
     solid: 128,
     disabled: 256,
+    searchAlways: 512,
   };
 
   const SURFACE_BITS = { home: 1, upnext: 2, search: 4, subs: 8, shorts: 16 };
@@ -119,6 +125,7 @@
     for (const p of PART_NAMES) if (f.cover[p]) b |= BITS[p];
     if (f.style === "solid") b |= BITS.solid;
     if (!f.enabled) b |= BITS.disabled;
+    if (f.search === "always") b |= BITS.searchAlways;
     return [f.id, f.pattern, b];
   }
 
@@ -137,6 +144,7 @@
       mode: b & BITS.remove ? "remove" : "reveal",
       cover,
       style: b & BITS.solid ? "solid" : "blur",
+      search: b & BITS.searchAlways ? "always" : "auto",
       enabled: !(b & BITS.disabled),
     };
   }

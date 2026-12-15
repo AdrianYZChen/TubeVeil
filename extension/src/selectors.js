@@ -110,6 +110,16 @@
     return "other";
   }
 
+  // The search terms on a results page ("" elsewhere).
+  function searchQueryFor(url) {
+    try {
+      const u = new URL(url, "https://www.youtube.com");
+      return u.pathname === "/results" ? u.searchParams.get("search_query") || "" : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
   function cleanText(s) {
     return (s || "").replace(/\s+/g, " ").trim();
   }
@@ -229,6 +239,7 @@
     HOVER_PREVIEW,
     SAFE_CONTROLS,
     surfaceFor,
+    searchQueryFor,
     findCards,
     cardFor,
     videoIdFromHref,

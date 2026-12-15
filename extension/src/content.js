@@ -22,6 +22,9 @@
 
   const NONE = { action: "none", parts: {}, labels: [] };
   const PENDING_FAILSAFE_MS = 3000;
+  // Too-broad check on search pages: a remove filter matching more than half
+  // of at least this many results covers instead of removing.
+  const BROAD_MIN_RESULTS = 4;
   const LABEL_CLASS = "tv-label";
   const SAFE_SELECTOR = S.SAFE_CONTROLS.join(", ");
 
@@ -29,20 +32,34 @@
     cfg: null,
     compiled: [],
     surface: "other", // page the cards were last processed for (set below)
+    query: "", // search terms of that page, if it is a search
+    // On search pages: { paused: Set<id>, soft: Set<id> } for matcher.evaluate;
+    // `soft` also collects filters found too broad (kept until the query changes).
+    search: null,
     ready: false,
     fullScan: false,
     force: false,
     scheduled: false,
   };
   // The page in view, from its address. Never throws (a closed window has none).
-  function currentSurface() {
+  function currentPage() {
     try {
-      return S.surfaceFor(location.href);
+      return { surface: S.surfaceFor(location.href), query: S.searchQueryFor(location.href) };
     } catch (_) {
-      return state.surface;
+      return { surface: state.surface, query: state.query };
     }
   }
-  state.surface = currentSurface();
+  function currentSurface() {
+    return currentPage().surface;
+  }
+
+  // Rebuild the search context (new page, new query or new filters).
+  function resetSearch() {
+    state.search =
+      state.surface === "search" && state.compiled ? M.searchContext(state.query, state.compiled) : null;
+  }
+
+  Object.assign(state, currentPage());
 
   const addedQueue = new Set(); // nodes added to the page: look for cards inside
   const touchedQueue = new Set(); // nodes whose content changed: check their card
@@ -75,6 +92,7 @@
   function setConfig(raw) {
     state.cfg = C.normalizeConfig(raw);
     state.compiled = M.compileFilters(state.cfg.filters);
+    resetSearch();
     const style = state.cfg.style;
     html.style.setProperty("--tv-blur", style.blurPx + "px");
     html.style.setProperty("--tv-blur-text", Math.max(8, Math.round(style.blurPx * 0.6)) + "px");
@@ -142,9 +160,11 @@
     if (!state.ready) return; // queues are kept; the first full scan covers them
     // YouTube can render the next page before yt-navigate-finish fires, so the
     // page is checked on every flush; a new page re-evaluates every card.
-    const surface = currentSurface();
-    if (surface !== state.surface) {
-      state.surface = surface;
+    const page = currentPage();
+    if (page.surface !== state.surface || page.query !== state.query) {
+      state.surface = page.surface;
+      state.query = page.query;
+      resetSearch();
       state.fullScan = true;
       state.force = true;
     }
@@ -157,10 +177,57 @@
       touchedQueue.clear();
       return;
     }
-    const cards = collectCards();
+    const newCards = fullScan || addedQueue.size > 0;
+    let cards = collectCards();
     state.fullScan = false;
     state.force = false;
+    // Before applying anything, so too-broad filters never flash as removed.
+    if (newCards && enabled && findBroadFilters()) {
+      cards = new Set(S.findCards(document));
+      for (const card of cards) processCard(card, true);
+      return;
+    }
     for (const card of cards) processCard(card, force);
+  }
+
+  // Cards on the page in view: YouTube keeps earlier pages (e.g. the home grid
+  // while watching) in the DOM with the `hidden` attribute.
+  function inView(card) {
+    return !(card.parentElement && card.parentElement.closest("[hidden]"));
+  }
+
+  // Search pages: mark remove filters that would hide more than half the
+  // results as "soft" (cover instead). Returns true if any were added.
+  function findBroadFilters() {
+    const ctx = state.search;
+    if (!ctx || !surfaceOn("search")) return false;
+    const candidates = state.compiled.filter(
+      (cf) =>
+        cf &&
+        cf.filter.enabled !== false &&
+        cf.filter.mode === "remove" &&
+        cf.filter.search !== "always" &&
+        !ctx.paused.has(cf.filter.id) &&
+        !ctx.soft.has(cf.filter.id)
+    );
+    if (candidates.length === 0) return false;
+    const videos = [];
+    for (const card of S.findCards(document)) {
+      if (!inView(card)) continue;
+      const v = S.extractVideo(card);
+      if (v && activeFor(v)) videos.push(v);
+    }
+    if (videos.length < BROAD_MIN_RESULTS) return false;
+    let added = false;
+    for (const cf of candidates) {
+      let n = 0;
+      for (const v of videos) if (M.matches(cf, v)) n++;
+      if (n * 2 > videos.length) {
+        ctx.soft.add(cf.filter.id);
+        added = true;
+      }
+    }
+    return added;
   }
 
   // --- 4. Apply ---
@@ -193,7 +260,9 @@
       card.setAttribute("data-tv-key", key);
 
       const result =
-        video && activeFor(video) && !sessionUnhidden.has(video.id) ? M.evaluate(video, state.compiled) : NONE;
+        video && activeFor(video) && !sessionUnhidden.has(video.id)
+          ? M.evaluate(video, state.compiled, state.search)
+          : NONE;
       applyResult(card, result, video && video.id);
     } catch (e) {
       clearEffects(card);
@@ -233,7 +302,7 @@
     for (const el of card.querySelectorAll("[data-tv-cover]")) {
       if (!wanted.has(el)) uncover(el);
     }
-    ensureLabel(card, result.labels, id);
+    ensureLabel(card, result, id);
   }
 
   function labelOf(card) {
@@ -241,13 +310,18 @@
     return null;
   }
 
-  function labelText(labels) {
-    return "Matched " + labels.map((l) => '"' + l + '"').join(", ") + " · ";
+  function labelText(result) {
+    const quoted = (list) => list.map((l) => '"' + l + '"').join(", ");
+    let text = "Matched " + quoted(result.labels);
+    if (result.softened && result.softened.length) {
+      text += " (covered, not removed, because of this search)";
+    }
+    return text + " · ";
   }
 
   // Only touches the DOM when something differs, so our own mutations settle.
-  function ensureLabel(card, labels, id) {
-    const text = labelText(labels);
+  function ensureLabel(card, result, id) {
+    const text = labelText(result);
     let label = labelOf(card);
     if (!label) {
       label = document.createElement("div");
@@ -430,13 +504,26 @@
   function counts() {
     const n = { covered: 0, removed: 0 };
     for (const card of document.querySelectorAll("[data-tv-state]")) {
-      if (card.parentElement && card.parentElement.closest("[hidden]")) continue;
+      if (!inView(card)) continue;
       const s = card.getAttribute("data-tv-state");
       if (s === "covered") n.covered++;
       else if (s === "removed") n.removed++;
     }
     return n;
   }
+  // For the popup: which filters the current search pauses or softens.
+  function searchSummary() {
+    const ctx = state.search;
+    if (!ctx || state.surface !== currentSurface()) return null;
+    const labels = (pick) =>
+      state.compiled.filter((cf) => cf && cf.filter.enabled !== false && pick(cf.filter)).map((cf) => cf.label);
+    return {
+      query: state.query,
+      paused: labels((f) => ctx.paused.has(f.id)),
+      softened: labels((f) => f.mode === "remove" && ctx.soft.has(f.id)),
+    };
+  }
+
   try {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg && msg.type === "tubeveil:counts") {
@@ -446,6 +533,7 @@
             enabled: !!(state.cfg && state.cfg.enabled),
             surface,
             surfaceOn: !!state.cfg && surfaceOn(surface),
+            search: searchSummary(),
           })
         );
       }

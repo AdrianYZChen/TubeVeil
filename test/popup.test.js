@@ -148,3 +148,19 @@ test("names the page in view, and says when its switch is off", async () => {
   assert.ok(t3.shown("counts"));
   t3.close();
 });
+
+test("on a search page, names paused and softened filters", async () => {
+  const search = { query: "nightreign", paused: ["nightreign"], softened: ["elden ring", "<b>x</b>"] };
+  const t = await setup(cfg(), { answer: async () => ({ covered: 4, removed: 0, enabled: true, surface: "search", surfaceOn: true, search }) });
+  assert.ok(t.shown("search-note"));
+  assert.equal(
+    t.$("search-note").textContent,
+    'Paused for this search: "nightreign". Covered instead of removed: "elden ring", "<b>x</b>".'
+  );
+  assert.equal(t.$("search-note").children.length, 0, "plain text");
+  t.close();
+
+  const t2 = await setup(cfg(), { answer: async () => ({ covered: 0, removed: 0, enabled: true, surface: "search", surfaceOn: true, search: { query: "x", paused: [], softened: [] } }) });
+  assert.ok(!t2.shown("search-note"));
+  t2.close();
+});

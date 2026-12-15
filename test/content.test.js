@@ -550,7 +550,7 @@ test("popup counts: covered and removed cards on the page in view", async () => 
   const t = await setup(cfg([f("surrounded", "reveal"), f("cia", "remove")]));
   assert.deepEqual(
     JSON.parse(JSON.stringify(await t.w.chrome._deliver({ type: "tubeveil:counts" }))),
-    { covered: 1, removed: 1, enabled: true, surface: "other", surfaceOn: true }
+    { covered: 1, removed: 1, enabled: true, surface: "other", surfaceOn: true, search: null }
   );
   // YouTube keeps the previous page in the DOM with `hidden`: not counted.
   t.doc.querySelector("ytd-rich-grid-renderer").setAttribute("hidden", "");
@@ -672,5 +672,100 @@ test("covered Short: its /shorts/ links are blocked, the ⋮ menu still works", 
   click(t.w, labelOf(card));
   await tick();
   assert.ok(!covered(card));
+  t.close();
+});
+
+// ---------- v0.2: search pages ----------
+// Search result cards use the home card fixture: the logic doesn't depend on
+// the card type.
+
+const searchUrl = (q) => YT + "/results?search_query=" + encodeURIComponent(q);
+
+// A page of home cards with the given titles (ids V0000000000, V0000000001, ...).
+function resultsPage(titles) {
+  const base = fixture("home-card.html");
+  const cards = titles
+    .map((title, i) => base.split(HOME.id).join(vid(i)).split(HOME.title).join(title))
+    .join("");
+  return "<!DOCTYPE html><html><head></head><body><ytd-rich-grid-renderer><div id=\"contents\">" + cards + "</div></ytd-rich-grid-renderer></body></html>";
+}
+const vid = (i) => "V" + String(i).padStart(10, "0");
+
+test("search: a filter matching the query is paused; other filters still apply", async () => {
+  const t = await setup(cfg([f("surrounded"), f("cia officer")]), pageHtml(), searchUrl("Surrounded jubilee"));
+  assert.ok(!removed(t.card(HOME.id)));
+  assert.ok(removed(t.card(SIDEBAR.id)));
+  t.close();
+});
+
+test("search: a remove filter sharing a word with the query covers instead", async () => {
+  const t = await setup(cfg([f("anti-looksmaxxers")]), pageHtml(), searchUrl("anti looksmaxxing"));
+  const home = t.card(HOME.id);
+  assert.ok(covered(home));
+  assert.deepEqual(coverMap(home).map((x) => x[1]).sort(), ["thumbnail", "title"]);
+  assert.match(labelOf(home).textContent, /"anti-looksmaxxers" \(covered, not removed, because of this search\)/);
+  t.close();
+});
+
+test("search: a remove filter hiding more than half the results covers instead", async () => {
+  const titles = ["Elden Ring Nightreign tips", "ELDEN RING nightreign boss", "Nightreign Elden Ring duo", "Elden Ring Nightreign review", "Nightreign trailer", "Nightreign lore"];
+  const t = await setup(cfg([f("elden ring"), f("lore")]), resultsPage(titles), searchUrl("nightreign"));
+  for (let i = 0; i < 4; i++) assert.ok(covered(t.card(vid(i))), "result " + i);
+  assert.ok(!covered(t.card(vid(4))) && !removed(t.card(vid(4))));
+  assert.ok(removed(t.card(vid(5))), "1 of 6 is not too broad");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.deepEqual(JSON.parse(JSON.stringify(n.search)), { query: "nightreign", paused: [], softened: ["elden ring"] });
+  t.close();
+});
+
+test("search: too-broad check needs a few results, and half is not more than half", async () => {
+  const few = await setup(cfg([f("elden ring")]), resultsPage(["Elden Ring a", "Elden Ring b", "other"]), searchUrl("nightreign"));
+  assert.ok(removed(few.card(vid(0))), "only 3 results: no too-broad check");
+  few.close();
+  const half = await setup(cfg([f("elden ring")]), resultsPage(["Elden Ring a", "Elden Ring b", "x", "y"]), searchUrl("nightreign"));
+  assert.ok(removed(half.card(vid(0))));
+  half.close();
+});
+
+test("search: results loaded later can make a filter too broad, without flashing removed", async () => {
+  const t = await setup(cfg([f("elden ring")]), resultsPage(["Elden Ring a", "x", "y", "z"]), searchUrl("nightreign"));
+  assert.ok(removed(t.card(vid(0))));
+  const more = resultsPage(["Elden Ring b", "Elden Ring c", "Elden Ring d", "Elden Ring e"]).replace(/V00000000/g, "W00000000");
+  const inner = /<div id="contents">([\s\S]*)<\/div><\/ytd-rich-grid-renderer>/.exec(more)[1];
+  t.doc.querySelector("#contents").insertAdjacentHTML("beforeend", inner);
+  await tick();
+  assert.ok(covered(t.card(vid(0))), "earlier result switches to covered");
+  for (let i = 0; i < 4; i++) assert.ok(covered(t.card("W000000000" + i)), "new result " + i);
+  assert.equal(t.doc.querySelectorAll('[data-tv-state="removed"]').length, 0);
+  t.close();
+});
+
+test("search: 'always' filters are never paused or softened", async () => {
+  const titles = ["Elden Ring a", "Elden Ring b", "Elden Ring c", "x"];
+  const t = await setup(cfg([f("elden ring", "remove", { search: "always" })]), resultsPage(titles), searchUrl("elden ring"));
+  for (let i = 0; i < 3; i++) assert.ok(removed(t.card(vid(i))));
+  t.close();
+});
+
+test("search: a new query re-evaluates and forgets too-broad filters; leaving search restores normal rules", async () => {
+  const titles = ["Elden Ring a", "Elden Ring b", "Elden Ring c", "x"];
+  const t = await setup(cfg([f("elden ring")]), resultsPage(titles), searchUrl("elden ring"));
+  const first = t.card(vid(0));
+  assert.ok(!removed(first) && !covered(first), "paused");
+  const nav = async (url) => {
+    t.w.history.pushState({}, "", url);
+    t.doc.dispatchEvent(new t.w.CustomEvent("yt-navigate-finish", { bubbles: true }));
+    await tick();
+  };
+  await nav(searchUrl("nightreign"));
+  assert.ok(covered(first), "too broad for this query");
+  await nav(YT + "/");
+  assert.ok(removed(first), "home: removed as usual");
+  t.close();
+});
+
+test("search: switching Search results off leaves results alone", async () => {
+  const t = await setup(cfg([f("surrounded")], { surfaces: { search: false } }), pageHtml(), searchUrl("x"));
+  assert.ok(!removed(t.card(HOME.id)));
   t.close();
 });

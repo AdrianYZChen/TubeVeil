@@ -14,6 +14,7 @@
     removed: $("removed"),
     message: $("tab-message"),
     surface: $("surface"),
+    searchNote: $("search-note"),
     summary: $("filters-summary"),
     openOptions: $("open-options"),
   };
@@ -34,6 +35,7 @@
 
   function showMessage(text) {
     ui.surface.textContent = "";
+    ui.searchNote.hidden = true;
     ui.counts.hidden = true;
     ui.message.hidden = false;
     ui.message.textContent = text;
@@ -67,10 +69,21 @@
       ui.removed.textContent = String(n.removed);
       ui.message.hidden = true;
       ui.counts.hidden = false;
+      showSearchNote(n.search);
     } catch (_) {
       // No content script: the tab was open before TubeVeil was installed or reloaded.
       showMessage("Reload this YouTube tab to start TubeVeil here.");
     }
+  }
+
+  // Never silent about search: name the filters paused or softened here.
+  function showSearchNote(search) {
+    const quoted = (list) => list.map((l) => '"' + l + '"').join(", ");
+    const lines = [];
+    if (search && search.paused.length) lines.push("Paused for this search: " + quoted(search.paused) + ".");
+    if (search && search.softened.length) lines.push("Covered instead of removed: " + quoted(search.softened) + ".");
+    ui.searchNote.textContent = lines.join(" "); // patterns are user data: textContent only
+    ui.searchNote.hidden = lines.length === 0;
   }
 
   ui.enabled.addEventListener("change", async () => {

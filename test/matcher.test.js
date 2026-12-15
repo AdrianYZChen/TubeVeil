@@ -1,7 +1,15 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalize, compileFilter, compileFilters, evaluate } = require("../extension/src/matcher.js");
+const {
+  normalize,
+  compileFilter,
+  compileFilters,
+  evaluate,
+  significantWords,
+  searchRelation,
+  searchContext,
+} = require("../extension/src/matcher.js");
 
 function filter(overrides) {
   return {
@@ -89,6 +97,7 @@ test("no match gives action none", () => {
     parts: { thumbnail: false, title: false, channel: false, meta: false },
     styles: { thumbnail: null, title: null, channel: null, meta: null },
     labels: [],
+    softened: [],
   });
 });
 
@@ -192,4 +201,66 @@ test("styles: each covered part gets its filter's style; solid wins on overlap",
   assert.equal(missing.styles.thumbnail, "blur", "default is blur");
   const removed = run({ id: "a", title: "spoiler", channel: "" }, [filter({ mode: "remove", style: "solid" })]);
   assert.deepEqual(removed.styles, { thumbnail: null, title: null, channel: null, meta: null });
+});
+
+// ---------- v0.2: search pages ----------
+
+const rel = (query, pattern, extra = {}) => searchRelation(query, compileFilter(filter({ pattern, ...extra })));
+
+test("searchRelation: pause when query and filter match each other", () => {
+  assert.equal(rel("elden ring nightreign", "elden ring"), "pause", "query contains pattern");
+  assert.equal(rel("ＥＬＤＥＮ  Ring", "elden ring"), "pause", "normalised");
+  assert.equal(rel("gta", "gta 6 trailer"), "pause", "pattern contains query");
+  assert.equal(rel("gta 6 leaks", "/gta ?6/"), "pause", "regex matches query");
+  assert.equal(rel("進撃の巨人 最終回", "進撃の巨人"), "pause", "CJK substring");
+});
+
+test("searchRelation: soft when they share a significant word", () => {
+  assert.equal(rel("elden ring dlc", "ring of fire"), "soft");
+  assert.equal(rel("巨人 ネタバレ", "進撃の巨人"), "soft", "shared 2-character CJK run");
+  assert.equal(rel("Minecraft speedrun", "speedruns"), null, "words must be equal, not just similar");
+});
+
+test("searchRelation: unrelated, short or stop words, regex and 'always' filters", () => {
+  assert.equal(rel("nightreign", "elden ring"), null, "left to the too-broad check");
+  assert.equal(rel("how to cook", "how it ends"), null, "stop word");
+  assert.equal(rel("gt 7 review", "gt sport"), null, "2-letter words don't count");
+  assert.equal(rel("gta online", "/gta ?6/"), null, "regex: no shared-word rule");
+  assert.equal(rel("elden ring", "elden ring", { search: "always" }), null);
+  assert.equal(rel("", "elden ring"), null);
+  assert.equal(searchRelation("x", null), null);
+});
+
+test("significantWords: Latin words of 3+ letters, CJK 2-character runs", () => {
+  assert.deepEqual([...significantWords("The GTA-6 trailer, by Rockstar")].sort(), ["gta", "rockstar", "trailer"]);
+  assert.deepEqual([...significantWords("進撃の巨人")], ["進撃", "撃の", "の巨", "巨人"]);
+  assert.deepEqual([...significantWords("ネタバレ注意 spoiler")].sort(), ["spoiler", "ネタ", "タバ", "バレ", "レ注", "注意"].sort());
+});
+
+test("evaluate with a search context: paused filters are skipped", () => {
+  const filters = [filter({ id: "a", pattern: "elden ring", mode: "remove" }), filter({ id: "b", pattern: "boss", mode: "reveal" })];
+  const compiled = compileFilters(filters);
+  const ctx = searchContext("elden ring dlc", compiled);
+  assert.deepEqual([...ctx.paused], ["a"]);
+  const r = evaluate({ id: "v", title: "Elden Ring final boss", channel: "" }, compiled, ctx);
+  assert.equal(r.action, "cover");
+  assert.deepEqual(r.labels, ["boss"]);
+});
+
+test("evaluate with a search context: soft remove filters cover instead, reveal unchanged", () => {
+  const filters = [
+    filter({ id: "a", pattern: "elden ring", mode: "remove", cover: { thumbnail: false, title: false, channel: false, meta: false }, style: "solid" }),
+    filter({ id: "b", pattern: "spoiler", mode: "reveal", cover: { thumbnail: false, title: true, channel: false, meta: false } }),
+  ];
+  const compiled = compileFilters(filters);
+  const ctx = { paused: new Set(), soft: new Set(["a", "b"]) };
+  const r = evaluate({ id: "v", title: "Elden Ring spoiler ending", channel: "" }, compiled, ctx);
+  assert.equal(r.action, "cover");
+  assert.deepEqual(r.labels, ["elden ring", "spoiler"]);
+  assert.deepEqual(r.softened, ["elden ring"], "reveal filters are never 'softened'");
+  // A remove filter with no parts ticked covers thumbnail + title, in its own style.
+  assert.deepEqual(r.parts, { thumbnail: true, title: true, channel: false, meta: false });
+  assert.equal(r.styles.thumbnail, "solid");
+  // Without the context it is removed as usual.
+  assert.equal(evaluate({ id: "v", title: "Elden Ring", channel: "" }, compiled).action, "remove");
 });

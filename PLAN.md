@@ -191,7 +191,11 @@ Found or decided while building; the code and tests are the source of truth.
 
 Same working agreements. Each item needs fixtures from the user before its selectors are written (DevTools → Copy outerHTML).
 
-### 8.1 Per-surface on/off switches
+**Status (2026-12-15, branch `v0.2-dev`):** 8.1 and 8.3 done; 8.2 logic done, search card selectors waiting on fixtures.
+
+### 8.1 Per-surface on/off switches (done)
+
+- **Decided:** separate switches for Home, Up next, Search results, **Subscriptions & channels** (`/feed/subscriptions`, `/@handle`, `/channel/`, `/c/`, `/user/`) and Shorts. Any other page is "other" and always filtered. Stored as `s`, a bitmask of switched-off surfaces.
 
 General options: switches for **Home**, **Up next** (watch sidebar), **Search results**, and later **Shorts**.
 
@@ -210,13 +214,15 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
   4. **Per-filter "also apply in search" checkbox** as a manual override.
 
   Leaning: (1) plus (2) by default, (4) as the override, with the label and popup naming the paused filters so it's never silent. Add a setting to turn search pausing off for strict spoiler protection.
+
+  **Decided (2026-12-15):** an exact relation (rule a) pauses the filter. The soft triggers, shared word (1) and too broad (2: a remove filter matching more than half of at least 4 results; sticky until the query changes), **never pause**. They only turn a *remove* filter into a cover (3), using its cover ticks, or thumbnail + title if none are ticked. Reveal filters are unaffected by soft triggers. Per-filter override (4): "Search: always" (filter bit 512) skips all of this; it replaces the global strict setting. The label and popup name paused and softened filters. Implemented in `matcher.searchRelation/searchContext` and `content.js` `findBroadFilters`.
 - Tests: pausing rules in `matcher.test.js` (pure function `pausedBy(query, filter)`), search fixtures in `dom.test.js`, end-to-end in `content.test.js`.
 
-### 8.3 Shorts on the home page
+### 8.3 Shorts on the home page (done)
 
 - Shelf items are `ytd-rich-item-renderer` containing `ytm-shorts-lockup-view-model(-v2)`; the fixture `home-shorts-shelf.html` already exists.
 - ID from `/shorts/ID`; title from the lockup's `h3`; no channel name on these cards, so channel-only filters won't match Shorts (document this).
-- Parts: thumbnail and title only. The full-screen Shorts player (`/shorts/…`) stays out of scope.
+- Parts: thumbnail, title, and the view count as meta. `/shorts/` links are blocked on covered cards like watch links. The full-screen Shorts player (`/shorts/…`) stays out of scope.
 
 ### 8.4 Small items
 

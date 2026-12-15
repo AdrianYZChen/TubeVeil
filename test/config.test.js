@@ -91,6 +91,7 @@ test("normalizeConfig drops bad filters and fills missing filter fields", () => 
     mode: "reveal",
     cover: { thumbnail: true, title: true, channel: false, meta: false },
     style: "blur",
+    search: "auto",
     enabled: true,
   });
   assert.deepEqual(c.filters[1], {
@@ -100,6 +101,7 @@ test("normalizeConfig drops bad filters and fills missing filter fields", () => 
     mode: "remove",
     cover: { thumbnail: false, title: true, channel: false, meta: true },
     style: "solid",
+    search: "auto",
     enabled: false,
   });
   // Invalid regex is kept so the options page can flag it; the matcher skips it.
@@ -133,6 +135,7 @@ test("makeFilter uses the Add filter defaults", () => {
     mode: "reveal",
     cover: { thumbnail: true, title: true, channel: false, meta: false },
     style: "blur",
+    search: "auto",
     enabled: true,
   });
   assert.notEqual(makeFilter("a").id, makeFilter("a").id);
@@ -197,7 +200,7 @@ test("compact format round-trips every filter setting", () => {
     style: { blurPx: 22, color: "#abcdef" },
     filters: [
       { id: "a", pattern: "spoiler", fields: ["title"], mode: "reveal", cover: { thumbnail: true, title: false, channel: true, meta: false }, style: "solid", enabled: true },
-      { id: "b", pattern: "/gta ?6/", fields: ["channel"], mode: "remove", cover: { thumbnail: false, title: true, channel: false, meta: true }, style: "blur", enabled: false },
+      { id: "b", pattern: "/gta ?6/", fields: ["channel"], mode: "remove", cover: { thumbnail: false, title: true, channel: false, meta: true }, style: "blur", search: "always", enabled: false },
       { id: "c", pattern: "ネタバレ", fields: ["title", "channel"], mode: "reveal", cover: { thumbnail: true, title: true, channel: true, meta: true }, style: "blur", enabled: true },
     ],
   });
@@ -244,4 +247,11 @@ test("surface switches: normalised, round-trip compactly, missing means on", () 
   assert.deepEqual(v01.surfaces, DEFAULTS.surfaces);
   const garbage = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", s: "x", f: [] });
   assert.deepEqual(garbage.surfaces, DEFAULTS.surfaces);
+});
+
+test("per-filter search mode: defaults to auto, bad values fixed, old compact filters are auto", () => {
+  const c = normalizeConfig({ filters: [{ id: "a", pattern: "x" }, { id: "b", pattern: "y", search: "always" }, { id: "c", pattern: "z", search: "never" }] });
+  assert.deepEqual(c.filters.map((f) => f.search), ["auto", "always", "auto"]);
+  const old = normalizeConfig({ v: 2, on: 1, b: 14, c: "#000000", f: [["a", "x", 3]] });
+  assert.equal(old.filters[0].search, "auto");
 });
