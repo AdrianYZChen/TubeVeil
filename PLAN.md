@@ -216,6 +216,7 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
   Leaning: (1) plus (2) by default, (4) as the override, with the label and popup naming the paused filters so it's never silent. Add a setting to turn search pausing off for strict spoiler protection.
 
   **Decided (2026-12-15):** an exact relation (rule a) pauses the filter. The soft triggers, shared word (1) and too broad (2: a remove filter matching more than half of at least 4 results; sticky until the query changes), **never pause**. They only turn a *remove* filter into a cover (3), using its cover ticks, or thumbnail + title if none are ticked. Reveal filters are unaffected by soft triggers. Per-filter override (4): "Search: always" (filter bit 512) skips all of this; it replaces the global strict setting. The label and popup name paused and softened filters. Implemented in `matcher.searchRelation/searchContext` and `content.js` `findBroadFilters`.
+- **Watch card (to do, fixture needed):** on wide windows some searches show a `ytd-universal-watch-card-renderer` in a right-hand column (film/show/artist panel: header title, hero trailer, list of videos). Found 2026-12-16 when searching "avengers": its "Avengers: Doomsday" trailers were not filtered. Planned: header + hero as one card, each listed video as its own card. Needs `test/fixtures/search-watch-card.html`.
 - Tests: pausing rules in `matcher.test.js` (pure function `pausedBy(query, filter)`), search fixtures in `dom.test.js`, end-to-end in `content.test.js`.
 
 ### 8.3 Shorts on the home page (done)
@@ -232,6 +233,7 @@ General options: switches for **Home**, **Up next** (watch sidebar), **Search re
 ### Backlog (later)
 
 - Channel pages, end-screen video wall, full-screen Shorts player
+- Search widget survey: other search blocks (playlist and Mix results, film results, "Searches related to" cards). Shelves such as "People also watched" are believed to wrap the same `ytd-video-renderer` cards and so are already filtered; confirm. Collect fixtures as they are spotted rather than guessing.
 - Notifications menu (bell): fixture saved as `test/fixtures/notification-item.html` (`ytd-notification-renderer`), not used yet
 - Matching on description snippets, duration, or channel ID
 - Whole-word matching for Latin text
