@@ -2,12 +2,128 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TubeVeil options</title>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <h1>TubeVeil</h1>
-  <p>Options page coming in Phase 5.</p>
+  <header class="top">
+    <img src="../icons/icon48.png" alt="" width="32" height="32">
+    <h1>TubeVeil</h1>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="general-h">
+      <h2 id="general-h">General</h2>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="enabled" class="switch">
+        <span>
+          <strong>Enabled</strong>
+          <span class="hint">Turn off to show everything without deleting your filters.</span>
+        </span>
+      </label>
+
+      <fieldset class="style-row">
+        <legend>Cover style</legend>
+        <label class="choice"><input type="radio" name="style" value="blur"> Blur</label>
+        <label class="choice"><input type="radio" name="style" value="solid"> Solid colour</label>
+      </fieldset>
+
+      <div class="style-controls">
+        <label class="inline" id="blur-row">
+          Blur strength
+          <input type="range" id="blurPx" min="4" max="30" step="1">
+          <output id="blurOut" for="blurPx"></output>
+        </label>
+        <label class="inline" id="color-row">
+          Cover colour
+          <input type="color" id="color">
+        </label>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="filters-h">
+      <h2 id="filters-h">Filters <span id="filter-count" class="count"></span></h2>
+
+      <form id="add-form" class="add-form" autocomplete="off">
+        <input id="add-pattern" type="text" placeholder="Keyword, or /regex/ — press Enter to add" aria-label="New filter pattern" spellcheck="false">
+        <button type="submit">Add filter</button>
+      </form>
+      <p id="add-error" class="field-error" hidden></p>
+
+      <div class="table-wrap">
+        <table id="filters">
+          <thead>
+            <tr>
+              <th scope="col">Pattern</th>
+              <th scope="col">Match in</th>
+              <th scope="col">Mode</th>
+              <th scope="col">Cover</th>
+              <th scope="col">On</th>
+              <th scope="col"><span class="visually-hidden">Delete</span></th>
+            </tr>
+          </thead>
+          <tbody id="filter-rows"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="empty">No filters yet. Add a keyword above.</p>
+
+      <details class="help">
+        <summary>How matching works</summary>
+        <ul>
+          <li>Plain text matches anywhere in the title or channel, ignoring case. Full-width characters match half-width ones (<code>ＧＴＡ</code> = <code>gta</code>).</li>
+          <li>Wrap a pattern in slashes for a regular expression, e.g. <code>/\bgta ?6\b/</code>. Regexes are always case-insensitive.</li>
+          <li><strong>Reveal</strong> covers the parts you tick and shows a hover label to unhide the video. <strong>Remove</strong> hides the video completely.</li>
+          <li>If several filters match one video, Remove wins; otherwise the covered parts add up.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="test-h">
+      <h2 id="test-h">Test a video</h2>
+      <p class="hint">Try a title and channel against your current filters.</p>
+      <div class="test-inputs">
+        <label class="stack">Title <input id="test-title" type="text" spellcheck="false"></label>
+        <label class="stack">Channel <input id="test-channel" type="text" spellcheck="false"></label>
+      </div>
+      <div id="test-result" class="test-result" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <template id="row-template">
+    <tr>
+      <td class="pattern-cell">
+        <input type="text" data-field="pattern" aria-label="Pattern" spellcheck="false">
+      </td>
+      <td class="nowrap">
+        <label class="chip"><input type="checkbox" data-field="fields" value="title"> Title</label>
+        <label class="chip"><input type="checkbox" data-field="fields" value="channel"> Channel</label>
+      </td>
+      <td>
+        <select data-field="mode" aria-label="Mode">
+          <option value="reveal">Reveal</option>
+          <option value="remove">Remove</option>
+        </select>
+      </td>
+      <td class="cover-cell">
+        <label class="chip"><input type="checkbox" data-field="cover" value="thumbnail"> Thumbnail</label>
+        <label class="chip"><input type="checkbox" data-field="cover" value="title"> Title</label>
+        <label class="chip"><input type="checkbox" data-field="cover" value="channel"> Channel</label>
+        <label class="chip"><input type="checkbox" data-field="cover" value="meta"> Meta</label>
+      </td>
+      <td>
+        <input type="checkbox" data-field="enabled" class="switch" aria-label="Filter enabled">
+      </td>
+      <td>
+        <button type="button" data-action="delete" class="icon-button" aria-label="Delete filter" title="Delete filter">✕</button>
+      </td>
+    </tr>
+  </template>
+
+  <script src="../src/matcher.js"></script>
+  <script src="../src/config.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

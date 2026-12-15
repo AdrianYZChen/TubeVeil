@@ -6,36 +6,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const { fixture, pageBody, pageHtml, HOME, SIDEBAR } = require("./helpers/page.js");
+const { KEY, fakeChrome } = require("./helpers/chrome.js");
 
-const KEY = "tubeveil.config";
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
   fs.readFileSync(path.join(__dirname, "..", "extension", "src", f), "utf8")
 );
-
-function fakeChrome(initialConfig) {
-  const data = initialConfig ? { [KEY]: initialConfig } : {};
-  const listeners = [];
-  return {
-    storage: {
-      sync: {
-        async get(key) {
-          return key in data ? { [key]: data[key] } : {};
-        },
-        async set(obj) {
-          const changes = {};
-          for (const k of Object.keys(obj)) changes[k] = { oldValue: data[k], newValue: obj[k] };
-          Object.assign(data, obj);
-          for (const l of listeners) l(changes, "sync");
-        },
-      },
-      onChanged: {
-        addListener(l) {
-          listeners.push(l);
-        },
-      },
-    },
-  };
-}
 
 const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 

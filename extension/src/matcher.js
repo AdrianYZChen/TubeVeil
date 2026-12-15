@@ -14,28 +14,43 @@
     return s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
   }
 
+  // "/source/flags" -> RegExp (always case-insensitive in v0.1). Throws on an
+  // invalid regex; returns null if the pattern is plain text.
+  function parseRegex(pattern) {
+    const m = REGEX_RE.exec(pattern);
+    if (!m) return null;
+    let flags = "i";
+    for (const f of m[2]) {
+      if (ALLOWED_FLAGS.has(f) && !flags.includes(f)) flags += f;
+    }
+    return new RegExp(m[1], flags);
+  }
+
+  // Why a pattern can't be used, as a message for the options page, or null if it's fine.
+  function patternError(pattern) {
+    if (typeof pattern !== "string" || !normalize(pattern)) return "Pattern is empty";
+    try {
+      parseRegex(pattern);
+      return null;
+    } catch (e) {
+      return "Invalid regex: " + e.message;
+    }
+  }
+
   // Returns { test(text) -> boolean, label, filter } or null if unusable
   // (invalid regex or empty pattern).
   function compileFilter(filter) {
     if (!filter || typeof filter.pattern !== "string") return null;
     const pattern = filter.pattern;
     const label = pattern;
-    const m = REGEX_RE.exec(pattern);
 
-    if (m) {
-      // Always case-insensitive in v0.1.
-      let flags = "i";
-      for (const f of m[2]) {
-        if (ALLOWED_FLAGS.has(f) && !flags.includes(f)) flags += f;
-      }
-      let re;
-      try {
-        re = new RegExp(m[1], flags);
-      } catch (_) {
-        return null;
-      }
-      return { test: (text) => re.test(normalize(text)), label, filter };
+    let re;
+    try {
+      re = parseRegex(pattern);
+    } catch (_) {
+      return null;
     }
+    if (re) return { test: (text) => re.test(normalize(text)), label, filter };
 
     const needle = normalize(pattern);
     if (!needle) return null;
@@ -78,7 +93,7 @@
     return { action: "none", parts, labels: [] };
   }
 
-  const api = { PART_NAMES, normalize, compileFilter, compileFilters, evaluate };
+  const api = { PART_NAMES, normalize, patternError, compileFilter, compileFilters, evaluate };
   TubeVeil.matcher = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

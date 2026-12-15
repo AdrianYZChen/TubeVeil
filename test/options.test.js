@@ -1,0 +1,274 @@
+"use strict";
+// Runs the real options page (HTML + scripts) in jsdom with a fake chrome.storage.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+const { KEY, fakeChrome } = require("./helpers/chrome.js");
+
+const EXT = path.join(__dirname, "..", "extension");
+const HTML = fs.readFileSync(path.join(EXT, "options", "options.html"), "utf8");
+const SCRIPTS = ["src/matcher.js", "src/config.js", "options/options.js"].map((f) =>
+  fs.readFileSync(path.join(EXT, f), "utf8")
+);
+
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const SAVE_WAIT = 400; // > 300 ms debounce
+
+async function setup(config) {
+  const dom = new JSDOM(HTML, { runScripts: "outside-only", virtualConsole: new VirtualConsole() });
+  const w = dom.window;
+  w.chrome = fakeChrome(config);
+  for (const src of SCRIPTS) w.eval(src);
+  await tick();
+  const doc = w.document;
+  const $ = (id) => doc.getElementById(id);
+  return {
+    w,
+    doc,
+    $,
+    chrome: w.chrome,
+    // JSON copy: objects made inside the jsdom window have that realm's
+    // prototypes, which strict deepEqual would reject.
+    stored: () => JSON.parse(JSON.stringify(w.chrome._data[KEY])),
+    rows: () => [...doc.querySelectorAll("#filter-rows tr")],
+    field: (row, name, value) =>
+      row.querySelector('[data-field="' + name + '"]' + (value ? '[value="' + value + '"]' : "")),
+    // Simulate the user editing a control.
+    type: (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new w.Event("input", { bubbles: true }));
+    },
+    toggle: (el) => {
+      el.checked = !el.checked;
+      el.dispatchEvent(new w.Event("input", { bubbles: true }));
+      el.dispatchEvent(new w.Event("change", { bubbles: true }));
+    },
+    select: (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new w.Event("change", { bubbles: true }));
+    },
+    add: (pattern) => {
+      $("add-pattern").value = pattern;
+      $("add-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+    },
+    close: () => w.close(),
+  };
+}
+
+const sample = {
+  enabled: true,
+  style: { type: "solid", blurPx: 20, color: "#123456" },
+  filters: [
+    { id: "f_a", pattern: "spoiler", fields: ["title"], mode: "reveal", cover: { thumbnail: true, title: false, channel: true, meta: false }, enabled: true },
+    { id: "f_b", pattern: "/gta ?6/", fields: ["title", "channel"], mode: "remove", cover: {}, enabled: false },
+  ],
+};
+
+test("renders the stored config", async () => {
+  const t = await setup(sample);
+  assert.equal(t.$("enabled").checked, true);
+  assert.equal(t.doc.querySelector('input[name="style"][value="solid"]').checked, true);
+  assert.equal(t.$("blurPx").value, "20");
+  assert.equal(t.$("blurPx").disabled, true, "blur slider disabled in solid mode");
+  assert.equal(t.$("color").value, "#123456");
+
+  const [a, b] = t.rows();
+  assert.equal(t.rows().length, 2);
+  assert.equal(t.field(a, "pattern").value, "spoiler");
+  assert.equal(t.field(a, "fields", "title").checked, true);
+  assert.equal(t.field(a, "fields", "channel").checked, false);
+  assert.equal(t.field(a, "mode").value, "reveal");
+  assert.equal(t.field(a, "cover", "channel").checked, true);
+  assert.equal(t.field(b, "mode").value, "remove");
+  assert.equal(t.field(b, "cover", "thumbnail").disabled, true, "cover locked in remove mode");
+  assert.equal(t.field(b, "enabled").checked, false);
+  assert.equal(t.$("filter-count").textContent, "(2)");
+  assert.equal(t.$("empty").hidden, true);
+  t.close();
+});
+
+test("empty storage shows defaults and the empty state", async () => {
+  const t = await setup();
+  assert.equal(t.rows().length, 0);
+  assert.equal(t.$("empty").hidden, false);
+  assert.equal(t.doc.querySelector('input[name="style"][value="blur"]').checked, true);
+  assert.equal(t.$("color").disabled, true, "colour disabled in blur mode");
+  t.close();
+});
+
+test("Add filter (Enter) uses the defaults and saves", async () => {
+  const t = await setup();
+  t.add("  minecraft ");
+  assert.equal(t.rows().length, 1);
+  assert.equal(t.$("add-pattern").value, "");
+  await tick(SAVE_WAIT);
+  const [f] = t.stored().filters;
+  assert.equal(f.pattern, "minecraft");
+  assert.deepEqual(f.fields, ["title", "channel"]);
+  assert.equal(f.mode, "reveal");
+  assert.deepEqual(f.cover, { thumbnail: true, title: true, channel: false, meta: false });
+  assert.equal(f.enabled, true);
+  assert.equal(t.$("status").textContent, "Saved ✓");
+  t.close();
+});
+
+test("Add refuses empty and invalid patterns with a message", async () => {
+  const t = await setup();
+  t.add("   ");
+  assert.equal(t.rows().length, 0);
+  assert.equal(t.$("add-error").hidden, false);
+  t.add("/(oops/");
+  assert.equal(t.rows().length, 0);
+  assert.match(t.$("add-error").textContent, /Invalid regex/);
+  t.type(t.$("add-pattern"), "ok now");
+  assert.equal(t.$("add-error").hidden, true);
+  t.close();
+});
+
+test("editing a pattern to an invalid regex flags it and keeps it", async () => {
+  const t = await setup(sample);
+  const input = t.field(t.rows()[0], "pattern");
+  t.type(input, "/(broken/");
+  assert.ok(input.classList.contains("invalid"));
+  assert.match(input.title, /^Invalid regex: /);
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  await tick(SAVE_WAIT);
+  assert.equal(t.stored().filters[0].pattern, "/(broken/");
+  t.type(input, "/fixed/");
+  assert.ok(!input.classList.contains("invalid"));
+  assert.equal(input.title, "");
+  t.close();
+});
+
+test("edits are debounced into one save", async () => {
+  const t = await setup(sample);
+  const input = t.field(t.rows()[0], "pattern");
+  for (const v of ["s", "sp", "spo", "spoi"]) t.type(input, v);
+  assert.equal(t.$("status").textContent, "Saving…");
+  assert.equal(t.chrome._sets, 0);
+  await tick(SAVE_WAIT);
+  assert.equal(t.chrome._sets, 1);
+  assert.equal(t.stored().filters[0].pattern, "spoi");
+  t.close();
+});
+
+test("own saves don't rebuild the table (focus and caret survive)", async () => {
+  const t = await setup(sample);
+  const row = t.rows()[0];
+  t.type(t.field(row, "pattern"), "spoilers");
+  await tick(SAVE_WAIT);
+  assert.equal(t.rows()[0], row, "same row element after save");
+  t.close();
+});
+
+test("mode, fields, cover and enabled edits are saved; cover locks in remove mode", async () => {
+  const t = await setup(sample);
+  const row = t.rows()[0];
+  t.toggle(t.field(row, "fields", "channel"));
+  t.toggle(t.field(row, "cover", "meta"));
+  t.toggle(t.field(row, "enabled"));
+  t.select(t.field(row, "mode"), "remove");
+  assert.equal(t.field(row, "cover", "thumbnail").disabled, true);
+  assert.ok(row.classList.contains("off"));
+  await tick(SAVE_WAIT);
+  const f = t.stored().filters[0];
+  assert.deepEqual(f.fields, ["title", "channel"]);
+  assert.equal(f.cover.meta, true);
+  assert.equal(f.enabled, false);
+  assert.equal(f.mode, "remove");
+
+  t.select(t.field(row, "mode"), "reveal");
+  assert.equal(t.field(row, "cover", "thumbnail").disabled, false);
+  t.close();
+});
+
+test("the last 'match in' box can't be unticked", async () => {
+  const t = await setup(sample); // filter a: title only
+  const row = t.rows()[0];
+  const title = t.field(row, "fields", "title");
+  t.toggle(title);
+  assert.equal(title.checked, true);
+  await tick(SAVE_WAIT);
+  assert.deepEqual(t.stored().filters[0].fields, ["title"]);
+  t.close();
+});
+
+test("delete removes the row and the stored filter", async () => {
+  const t = await setup(sample);
+  t.rows()[0].querySelector('[data-action="delete"]').click();
+  assert.equal(t.rows().length, 1);
+  assert.equal(t.$("filter-count").textContent, "(1)");
+  await tick(SAVE_WAIT);
+  assert.deepEqual(t.stored().filters.map((f) => f.id), ["f_b"]);
+  t.rows()[0].querySelector('[data-action="delete"]').click();
+  assert.equal(t.$("empty").hidden, false);
+  t.close();
+});
+
+test("global settings are saved", async () => {
+  const t = await setup(sample);
+  t.toggle(t.$("enabled"));
+  const blur = t.doc.querySelector('input[name="style"][value="blur"]');
+  blur.checked = true;
+  blur.dispatchEvent(new t.w.Event("change", { bubbles: true }));
+  assert.equal(t.$("blurPx").disabled, false);
+  t.type(t.$("blurPx"), "27");
+  assert.equal(t.$("blurOut").textContent, "27 px");
+  await tick(SAVE_WAIT);
+  assert.equal(t.stored().enabled, false);
+  assert.deepEqual(t.stored().style, { type: "blur", blurPx: 27, color: "#123456" });
+  assert.ok(t.doc.body.classList.contains("is-off"));
+  t.close();
+});
+
+test("test box shows the live evaluate() result for unsaved edits", async () => {
+  const t = await setup(sample);
+  const out = t.$("test-result");
+  assert.match(out.textContent, /Type a title/);
+
+  t.type(t.$("test-title"), "Huge SPOILER inside");
+  assert.match(out.textContent, /Covered/);
+  assert.match(out.textContent, /Covers: Thumbnail, Channel/);
+  assert.match(out.textContent, /Matched: "spoiler"/);
+
+  t.type(t.$("test-title"), "GTA 6 trailer"); // matches a disabled remove filter
+  assert.match(out.textContent, /^Shown/);
+  t.toggle(t.field(t.rows()[1], "enabled")); // enable it, not saved yet
+  assert.match(out.textContent, /^Removed/);
+  assert.match(out.textContent, /Matched: "\/gta \?6\/"/);
+  t.close();
+});
+
+test("test box escapes HTML in input and patterns", async () => {
+  const t = await setup();
+  t.add("<b>x</b>");
+  t.type(t.$("test-title"), "<b>x</b> <img src=y>");
+  assert.equal(t.$("test-result").querySelector("b, img"), null);
+  t.close();
+});
+
+test("quota errors are shown", async () => {
+  const t = await setup(sample);
+  t.chrome._failWith = new Error("QUOTA_BYTES_PER_ITEM quota exceeded");
+  t.add("one more");
+  await tick(SAVE_WAIT);
+  assert.match(t.$("status").textContent, /too many filters/);
+  assert.ok(t.$("status").classList.contains("error"));
+  t.chrome._failWith = null;
+  t.add("and another");
+  await tick(SAVE_WAIT);
+  assert.equal(t.$("status").textContent, "Saved ✓");
+  t.close();
+});
+
+test("changes from another window re-render the page", async () => {
+  const t = await setup(sample);
+  await t.chrome.storage.sync.set({ [KEY]: { ...sample, enabled: false, filters: [sample.filters[1]] } });
+  await tick();
+  assert.equal(t.$("enabled").checked, false);
+  assert.equal(t.rows().length, 1);
+  assert.equal(t.$("status").textContent, "Updated from another window");
+  t.close();
+});

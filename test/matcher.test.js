@@ -152,3 +152,13 @@ test("evaluate tolerates missing video fields and null compiled entries", () => 
   assert.equal(evaluate({ id: "a" }, [null, compileFilter(filter())]).action, "none");
   assert.equal(evaluate(null, []).action, "none");
 });
+
+test("patternError explains unusable patterns and accepts good ones", () => {
+  const { patternError } = require("../extension/src/matcher.js");
+  assert.equal(patternError("spoiler"), null);
+  assert.equal(patternError("/gta ?6/"), null);
+  assert.equal(patternError("AC/DC"), null);
+  assert.match(patternError("/(unclosed/"), /^Invalid regex: /);
+  assert.equal(patternError("   "), "Pattern is empty");
+  assert.equal(patternError(undefined), "Pattern is empty");
+});
