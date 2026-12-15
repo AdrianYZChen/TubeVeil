@@ -256,7 +256,53 @@
     processCard(card, true);
   }
 
-  // --- 6. Clicks on covered cards. Capture on window runs before YouTube's
+  // --- 6. Which covered card does an event belong to? ---
+  const PREVIEW_SELECTOR = S.HOVER_PREVIEW.join(", ");
+
+  function isCovered(card) {
+    return !!card && card.getAttribute("data-tv-state") === "covered";
+  }
+
+  // The topmost covered card under the pointer, looking through overlays.
+  function coveredCardUnder(e) {
+    if (typeof document.elementsFromPoint !== "function" || typeof e.clientX !== "number") return null;
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const card = S.cardFor(el);
+      if (isCovered(card)) return card;
+    }
+    return null;
+  }
+
+  // YouTube lays its hover-preview player *over* the card, outside it in the
+  // DOM. Treat an element outside any card as part of a covered card when it is
+  // a preview element, or a link to the same video, sitting over that card.
+  // (Popups such as the ⋮ menu don't match, so they keep working.)
+  function overlaidCard(t, e) {
+    const inPreview = PREVIEW_SELECTOR && t.closest(PREVIEW_SELECTOR);
+    const link = inPreview ? null : t.closest(S.WATCH_LINK);
+    if (!inPreview && !link) return null;
+    const card = coveredCardUnder(e);
+    if (!card) return null;
+    if (inPreview) return card;
+    const last = results.get(card);
+    return last && S.videoIdFromHref(link.getAttribute("href")) === last.id ? card : null;
+  }
+
+  // -> { card, blocked } for an event target. `blocked` = the event would
+  // reach something that opens or previews the covered video.
+  function classify(t, e) {
+    const card = S.cardFor(t);
+    if (card) {
+      if (!isCovered(card)) return { card: null, blocked: false };
+      const safe = t.closest(SAFE_SELECTOR);
+      const usable = safe && card.contains(safe) && !t.closest("[data-tv-cover]");
+      return { card, blocked: !usable };
+    }
+    const over = overlaidCard(t, e);
+    return { card: over, blocked: !!over };
+  }
+
+  // --- 7. Clicks on covered cards. Capture on window runs before YouTube's
   // handlers. The label unhides; other controls that don't open the video
   // (channel link, avatar, ⋮ menu) keep working; everything else is blocked.
   function onClick(e) {
@@ -269,10 +315,7 @@
       if (e.type === "click") unhide(label);
       return;
     }
-    const card = S.cardFor(t);
-    if (!card || card.getAttribute("data-tv-state") !== "covered") return;
-    const safe = t.closest(SAFE_SELECTOR);
-    if (safe && card.contains(safe) && !t.closest("[data-tv-cover]")) return;
+    if (!classify(t, e).blocked) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }
@@ -291,20 +334,28 @@
     true
   );
 
-  // --- 7. Hover preview: suppress YouTube's inline preview over covered cards.
-  window.addEventListener(
-    "pointerover",
-    (e) => {
-      const t = e.target;
-      const card = t && t.nodeType === 1 ? S.cardFor(t) : null;
-      const covered = !!card && card.getAttribute("data-tv-state") === "covered";
-      if (covered !== html.hasAttribute("data-tv-no-preview")) {
-        if (covered) html.setAttribute("data-tv-no-preview", "");
+  // --- 8. Hover preview. YouTube starts its inline preview from hover events,
+  // so those events never reach YouTube while the pointer is on a covered card
+  // (CSS :hover, which shows our label, is unaffected). As a second line of
+  // defence, known preview elements are hidden while over a covered card.
+  function onHover(e) {
+    const t = e.target;
+    if (!t || t.nodeType !== 1) return;
+    const inLabel = !!t.closest("." + LABEL_CLASS);
+    const { card, blocked } = inLabel ? { card: S.cardFor(t), blocked: false } : classify(t, e);
+
+    if (e.type === "pointerover" || e.type === "mouseover") {
+      const over = !!card;
+      if (over !== html.hasAttribute("data-tv-no-preview")) {
+        if (over) html.setAttribute("data-tv-no-preview", "");
         else html.removeAttribute("data-tv-no-preview");
       }
-    },
-    true
-  );
+    }
+    if (blocked) e.stopImmediatePropagation();
+  }
+  for (const type of ["pointerover", "pointerenter", "pointermove", "mouseover", "mouseenter", "mousemove"]) {
+    window.addEventListener(type, onHover, true);
+  }
 
   // --- Observe ---
   const observer = new MutationObserver((mutations) => {

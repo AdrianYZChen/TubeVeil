@@ -19,6 +19,10 @@
   const ROW = ".ytContentMetadataViewModelMetadataRow";
   const TEXT = ".ytContentMetadataViewModelMetadataText";
   const CHANNEL_NAME = META_VIEW + " > " + ROW + ":first-child > " + TEXT + ":first-child";
+  const FIRST_ROW = META_VIEW + " > " + ROW + ":first-child > ";
+  const VERIFIED_ICON = ".ytContentMetadataViewModelIcon"; // tick right after the channel name
+  const LEADING_ICON = ".ytContentMetadataViewModelLeadingIcon"; // ▷ before the view count
+  const DELIMITER = ".ytContentMetadataViewModelDelimiter"; // the "·" between items
 
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model)
@@ -40,11 +44,15 @@
     channel: [
       "yt-decorated-avatar-view-model", // avatar
       CHANNEL_NAME,
+      FIRST_ROW + VERIFIED_ICON,
       "ytd-channel-name", // LEGACY
       "#avatar-link", // LEGACY
     ],
     meta: [
-      META_VIEW + " > " + ROW + ":first-child > " + TEXT + ":not(:first-child)", // home: views, date
+      // home: views, date, the ▷ icon and "·" separators on the channel's row
+      FIRST_ROW + TEXT + ":not(:first-child)",
+      FIRST_ROW + LEADING_ICON,
+      FIRST_ROW + DELIMITER,
       META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
       "#metadata-line", // LEGACY
       "ytd-badge-supported-renderer", // LEGACY
@@ -108,7 +116,7 @@
     return card;
   }
 
-  function videoIdFrom(href) {
+  function videoIdFromHref(href) {
     try {
       const v = new URL(href, "https://www.youtube.com").searchParams.get("v");
       return v || null;
@@ -123,7 +131,7 @@
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
 
     const link = card.querySelector(WATCH_LINK);
-    const id = link && videoIdFrom(link.getAttribute("href"));
+    const id = link && videoIdFromHref(link.getAttribute("href"));
     if (!id) return null;
 
     const titleNode = first(card, TEXT_SOURCES.title);
@@ -168,6 +176,7 @@
     SAFE_CONTROLS,
     findCards,
     cardFor,
+    videoIdFromHref,
     extractVideo,
     findParts,
   };

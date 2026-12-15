@@ -268,7 +268,7 @@ test("multiple reveal filters: parts union and every matched keyword in the labe
   const side = t.card(SIDEBAR.id);
   assert.deepEqual(
     coverMap(side).map(([, p]) => p).sort(),
-    ["channel", "channel", "meta", "thumbnail"] // channel = avatar + name
+    ["channel", "channel", "channel", "meta", "thumbnail"] // channel = avatar + name + verified tick
   );
   assert.equal(labelOf(side).textContent, 'Matched "cia", "ladbible" · Unhide?');
   t.close();
@@ -404,6 +404,98 @@ test("hover preview is suppressed only over covered cards", async () => {
   assert.ok(h.hasAttribute("data-tv-no-preview"));
   over(t.doc.body);
   assert.ok(!h.hasAttribute("data-tv-no-preview"));
+  t.close();
+});
+
+// Records which events reach page (YouTube) listeners registered on document.
+function pageListener(doc, types) {
+  const seen = [];
+  for (const type of types) doc.addEventListener(type, (e) => seen.push(type + ":" + (e.target.id || e.target.tagName.toLowerCase())), true);
+  return seen;
+}
+const HOVER_TYPES = ["pointerover", "pointerenter", "pointermove", "mouseover", "mouseenter", "mousemove"];
+function hover(w, el, extra = {}) {
+  for (const type of HOVER_TYPES) {
+    // MouseEvent stands in for PointerEvent, which jsdom lacks.
+    el.dispatchEvent(new w.MouseEvent(type, { bubbles: !type.endsWith("enter"), clientX: 50, clientY: 50, ...extra }));
+  }
+}
+
+test("hover events on a covered card never reach YouTube (no preview trigger)", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const seen = pageListener(t.doc, HOVER_TYPES);
+  const home = t.card(HOME.id);
+
+  hover(t.w, home.querySelector("a.ytLockupViewModelContentImage"));
+  hover(t.w, home.querySelector("h3 a"));
+  hover(t.w, home);
+  assert.deepEqual(seen, [], "covered card hover events are stopped");
+
+  hover(t.w, home.querySelector("button"));
+  assert.equal(seen.length, HOVER_TYPES.length, "menu button still gets hover");
+  seen.length = 0;
+  hover(t.w, labelOf(home));
+  assert.equal(seen.length, HOVER_TYPES.length, "label hover is not blocked");
+  seen.length = 0;
+  hover(t.w, t.card(SIDEBAR.id).querySelector("a"));
+  assert.equal(seen.length, HOVER_TYPES.length, "uncovered cards untouched");
+  t.close();
+});
+
+// A YouTube overlay (e.g. the hover-preview player) placed over a card but
+// outside it in the DOM. elementsFromPoint is stubbed: jsdom has no layout.
+function overlay(t, html, underCard) {
+  const box = t.doc.createElement("div");
+  box.id = "overlay";
+  box.innerHTML = html;
+  t.doc.body.appendChild(box);
+  t.doc.elementsFromPoint = () => [box.firstElementChild, box, ...(underCard ? [underCard.querySelector("img"), underCard] : []), t.doc.body];
+  return box.firstElementChild;
+}
+
+test("overlay link to the covered video is blocked (click, middle-click, hover)", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  await tick(); // let the overlay-free page settle
+  const home = t.card(HOME.id);
+  const link = overlay(t, '<a href="/watch?v=' + HOME.id + '&pp=x"><span>preview</span></a>', home);
+  const seen = pageListener(t.doc, HOVER_TYPES);
+
+  const ev = (type) => new t.w.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 50 });
+  assert.equal(link.firstChild.dispatchEvent(ev("click")), false, "click blocked");
+  assert.equal(link.dispatchEvent(ev("auxclick")), false, "middle-click blocked");
+  hover(t.w, link.firstChild);
+  assert.deepEqual(seen, []);
+  assert.ok(t.doc.documentElement.hasAttribute("data-tv-no-preview"));
+  t.close();
+});
+
+test("overlays that are not about the covered video keep working", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  const ev = () => new t.w.MouseEvent("click", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 });
+
+  // A link to a different video over the covered card.
+  let link = overlay(t, '<a href="/watch?v=SOMEOTHERID">x</a>', home);
+  assert.equal(link.dispatchEvent(ev()), true);
+  t.doc.getElementById("overlay").remove();
+
+  // A popup menu item (not a link) over the covered card, e.g. "Not interested".
+  const item = overlay(t, '<div role="menuitem">Not interested</div>', home);
+  assert.equal(item.dispatchEvent(ev()), true);
+  t.doc.getElementById("overlay").remove();
+
+  // The same video's link, but no covered card underneath.
+  link = overlay(t, '<a href="/watch?v=' + HOME.id + '">x</a>', null);
+  assert.equal(link.dispatchEvent(ev()), true);
+  t.close();
+});
+
+test("a known preview element over a covered card is treated as part of it", async () => {
+  const t = await setup(cfg([f("surrounded", "reveal")]));
+  const home = t.card(HOME.id);
+  const preview = overlay(t, "<ytd-video-preview><div>player</div></ytd-video-preview>", home);
+  const ev = new t.w.MouseEvent("click", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 });
+  assert.equal(preview.firstChild.dispatchEvent(ev), false);
   t.close();
 });
 

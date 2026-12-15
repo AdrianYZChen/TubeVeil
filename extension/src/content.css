@@ -28,6 +28,13 @@ html[data-tv-style="blur"] [data-tv-state="covered"] [data-tv-cover="thumbnail"]
 /* Solid: a block of colour over each part. */
 html[data-tv-style="solid"] [data-tv-state="covered"] [data-tv-cover] {
   position: relative !important;
+  color: transparent !important;
+}
+/* Hide the part's own content so nothing (descenders, overflowing text,
+   icons) can peek out past the colour block. ::after belongs to the part
+   itself, so it stays visible. */
+html[data-tv-style="solid"] [data-tv-state="covered"] [data-tv-cover] * {
+  visibility: hidden !important;
 }
 html[data-tv-style="solid"] [data-tv-state="covered"] [data-tv-cover]::after {
   content: "";

@@ -76,10 +76,11 @@ for (const [name, expected] of [["home", HOME], ["sidebar", SIDEBAR]]) {
     assert.equal(parts.title[0].tagName.toLowerCase(), "h3");
     assert.equal(text(parts.title[0]), expected.title);
 
-    // Channel = avatar + name.
-    assert.equal(parts.channel.length, 2);
+    // Channel = avatar + name + verified tick.
+    assert.equal(parts.channel.length, 3);
     assert.equal(parts.channel[0].tagName.toLowerCase(), "yt-decorated-avatar-view-model");
     assert.equal(text(parts.channel[1]), expected.channel);
+    assert.equal(parts.channel[2].getAttribute("aria-label"), "Verified");
 
     // Meta = views and date, never the channel name or title.
     assert.ok(parts.meta.length >= 1);
@@ -95,9 +96,25 @@ for (const [name, expected] of [["home", HOME], ["sidebar", SIDEBAR]]) {
 
 test("meta part texts match the fixtures exactly", () => {
   const doc = buildPage();
-  const byId = Object.fromEntries(videoCards(doc).map((x) => [x.video.id, findParts(x.card).meta.map(text)]));
+  const byId = Object.fromEntries(
+    videoCards(doc).map((x) => [x.video.id, findParts(x.card).meta.map(text).filter(Boolean)])
+  );
   assert.deepEqual(byId[HOME.id], ["2.5M", "1d ago"]);
   assert.deepEqual(byId[SIDEBAR.id], ["28M 1y ago"]);
+});
+
+test("home meta also covers the ▷ icon and every · separator on the channel row", () => {
+  const doc = buildPage();
+  const { card } = videoCards(doc).find((x) => x.video.id === HOME.id);
+  const meta = findParts(card).meta;
+  const row = card.querySelector(".ytContentMetadataViewModelMetadataRow");
+  for (const el of row.querySelectorAll(".ytContentMetadataViewModelDelimiter, .ytContentMetadataViewModelLeadingIcon")) {
+    assert.ok(meta.includes(el));
+  }
+  // Every child of the row is covered by either channel or meta.
+  const parts = findParts(card);
+  const coveredEls = [...parts.channel, ...parts.meta];
+  for (const child of row.children) assert.ok(coveredEls.includes(child), child.className);
 });
 
 test("cardFor maps an inner node back to its outermost card", () => {
