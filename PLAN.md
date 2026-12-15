@@ -259,6 +259,8 @@ Decided with the user 2026-12-16. Same working agreements; still no new permissi
 | F | **Search widget survey**: playlist and Mix results, movie results, shelves ("People also watched", "Latest from", "For you", "Top news"), "Searches related to", podcast/episode shelves. Confirm which are already filtered; add the rest. | Survey tables + fixtures (`search-*.html`) | One fixture test per block; manual. |
 | G | **Release**: version 1.0.0, README known-limitations update, manual QA pass (below), tag `v1.0.0`, merge to `main`. | QA pass | `npm test`, `npm run pack`. |
 
+**Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E: end wall done (`endscreen-wall.html`; the same tiles serve the fullscreen grid); in-video end-screen tiles and the autoplay countdown wait for fixtures. F waits for the survey.
+
 ### Store checklist (user)
 
 - Chrome Web Store developer account (one-time fee).

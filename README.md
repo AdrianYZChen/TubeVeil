@@ -23,12 +23,13 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
   - **Remove**: the card is not shown at all.
 - **Per-filter cover parts** (reveal mode): pick any of *thumbnail*, *title*, *channel* (name + avatar), *meta* (views, date, badges).
 - **Cover style per filter**: blur or a solid colour. Blur strength and the colour are shared settings.
-- **Where it works**, each with its own switch: the home feed, "Up next" beside a video, search results (including the film/show panel some searches show), the Subscriptions feed and channel pages, and Shorts in those feeds. Any other YouTube page is always filtered.
+- **Where it works**, each with its own switch: the home feed, "Up next" beside a video (and the video wall at the end of a video), search results (including the film/show panel some searches show), the Subscriptions feed and channel pages, and Shorts in those feeds. Any other YouTube page, and the notifications (bell) menu, is always filtered.
 - **Search-aware**: on a results page, a filter that matches what you searched for is paused, so searching for a keyword still shows it. A Remove filter that is only related to your search (shares a word with it, or would hide more than half the results) covers those videos instead of removing them. The label and the popup say when this happens. Set a filter to *Search: always* for strict spoiler protection.
-- **Options page** to add, edit, enable/disable and delete filters, with a "test a title" box. Changes apply to open YouTube tabs immediately, no reload needed.
+- **Options page** to add, edit, enable/disable and delete filters (with undo), with a "test a title" box. Changes apply to open YouTube tabs immediately, no reload needed.
+- **Backup and share**: export your filters and settings to a file, and import one (add to your filters, or replace everything).
 - **Toolbar popup**: master on/off switch, which page you're on, how many cards are covered or removed there, and which filters the current search pauses.
 - **Covered cards can't be opened by accident**: clicks on the thumbnail and title are blocked (the channel link and ⋮ menu still work), and hover previews don't play.
-- **Private**: no network requests, no analytics. Settings live in `chrome.storage.sync`.
+- **Private**: no network requests, no analytics. Settings live in `chrome.storage.sync`. See [PRIVACY.md](PRIVACY.md).
 
 ## Install (unpacked, for development)
 
@@ -59,11 +60,11 @@ Unhidden videos stay visible until the tab is closed or reloaded.
 
 ### Known limitations (v0.2)
 
-- Not filtered yet: the end-screen video wall, the full-screen Shorts player, notifications, and some search blocks (playlist and Mix results, film results, "Searches related to").
+- Not filtered yet: the full-screen Shorts player.
 - Shorts cards have no channel name, so channel-only filters don't match Shorts.
 - Matching uses the title and channel name only (not descriptions).
 - Plain-text matching is substring matching: `cat` also matches "category".
-- Open YouTube tabs need a refresh after the extension is installed or reloaded.
+- YouTube tabs that were open before installing (or reloading) the extension need a refresh; the toolbar popup offers a Reload button.
 
 ## Development
 
@@ -75,6 +76,7 @@ extension/          # the loadable extension (no build step)
     config.js       # defaults, schema normalisation, storage helpers
     selectors.js    # ALL YouTube DOM selectors live here
     content.js      # scans cards, applies cover/remove, reveal UI
+    background.js   # opens the options page on first install
     content.css     # cover styles
   options/          # options page (HTML/CSS/JS)
   popup/            # toolbar popup: master toggle, counts, open options
@@ -93,6 +95,7 @@ docs/               # README screenshots
 ```bash
 npm install        # only dev dependency: jsdom (Node 18+)
 npm test           # node --test test/
+npm run pack       # zips extension/ as tubeveil-X.Y.Z.zip for the Chrome Web Store
 ```
 
 To see what TubeVeil did to a card, inspect it in DevTools: processed cards carry `data-tv-done`, `data-tv-key` and `data-tv-state` (`covered` / `removed`), and covered parts carry `data-tv-cover` and `data-tv-cover-style`.
@@ -107,7 +110,7 @@ YouTube changes its markup often. Every selector is in `extension/src/selectors.
 
 ## Roadmap
 
-v0.2 added per-page switches, Shorts, and search results. Ideas for later (end screens, notifications, more search blocks, whole-word matching, Firefox) are in the backlog in `PLAN.md`.
+v0.2 added per-page switches, Shorts, and search results. v1.0 adds the end-of-video wall, the notifications menu, more search blocks, and import/export. Ideas for later (end screens, notifications, more search blocks, whole-word matching, Firefox) are in the backlog in `PLAN.md`.
 
 ## Contributing
 
