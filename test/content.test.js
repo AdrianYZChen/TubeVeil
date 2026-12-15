@@ -266,16 +266,42 @@ test("label text is plain text even for HTML-looking patterns", async () => {
   t.close();
 });
 
-test("style settings land on <html>", async () => {
-  const t = await setup(cfg([], { style: { type: "solid", blurPx: 30, color: "#ff0000" } }));
+test("shared blur strength and colour land on <html> as CSS variables", async () => {
+  const t = await setup(cfg([], { style: { blurPx: 30, color: "#ff0000" } }));
   const h = t.doc.documentElement;
-  assert.equal(h.getAttribute("data-tv-style"), "solid");
   assert.equal(h.style.getPropertyValue("--tv-blur"), "30px");
   assert.equal(h.style.getPropertyValue("--tv-blur-text"), "18px"); // 30 * 0.6
   assert.equal(h.style.getPropertyValue("--tv-color"), "#ff0000");
-  await t.setConfig(cfg([], { style: { type: "blur", blurPx: 10 } }));
-  assert.equal(h.getAttribute("data-tv-style"), "blur");
+  await t.setConfig(cfg([], { style: { blurPx: 10 } }));
   assert.equal(h.style.getPropertyValue("--tv-blur-text"), "8px"); // max(8, 6)
+  t.close();
+});
+
+const styleMap = (card) =>
+  Object.fromEntries([...card.querySelectorAll("[data-tv-cover]")].map((el) => [el.getAttribute("data-tv-cover"), el.getAttribute("data-tv-cover-style")]));
+
+test("each filter's style is applied per part; solid wins where filters overlap", async () => {
+  const t = await setup(
+    cfg([
+      reveal("surrounded", { thumbnail: true, title: true, channel: false, meta: false }, { style: "blur" }),
+      reveal("jubilee", { thumbnail: false, title: true, channel: false, meta: true }, { style: "solid", fields: ["channel"] }),
+    ])
+  );
+  const home = t.card(HOME.id);
+  assert.deepEqual(styleMap(home), { thumbnail: "blur", title: "solid", meta: "solid" });
+
+  // Switching the blur filter to solid restyles live; disabling the solid one
+  // turns the shared part back to blur and uncovers meta.
+  await t.setConfig(
+    cfg([
+      reveal("surrounded", { thumbnail: true, title: true, channel: false, meta: false }, { style: "solid" }),
+      reveal("jubilee", { thumbnail: false, title: true, channel: false, meta: true }, { style: "solid", fields: ["channel"], enabled: false }),
+    ])
+  );
+  assert.deepEqual(styleMap(home), { thumbnail: "solid", title: "solid" });
+
+  await t.setConfig(cfg([]));
+  assert.equal(home.querySelector("[data-tv-cover-style]"), null, "style attributes cleaned up");
   t.close();
 });
 

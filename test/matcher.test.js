@@ -87,6 +87,7 @@ test("no match gives action none", () => {
   assert.deepEqual(r, {
     action: "none",
     parts: { thumbnail: false, title: false, channel: false, meta: false },
+    styles: { thumbnail: null, title: null, channel: null, meta: null },
     labels: [],
   });
 });
@@ -161,4 +162,34 @@ test("patternError explains unusable patterns and accepts good ones", () => {
   assert.match(patternError("/(unclosed/"), /^Invalid regex: /);
   assert.equal(patternError("   "), "Pattern is empty");
   assert.equal(patternError(undefined), "Pattern is empty");
+});
+
+test("only real flag letters make a regex: /r/gaming is plain text", () => {
+  const cf = compileFilter(filter({ pattern: "/r/gaming" }));
+  assert.ok(cf.test("best of /r/gaming"));
+  assert.ok(!cf.test("random rant"), "must not act as the regex /r/");
+  assert.ok(compileFilter(filter({ pattern: "/spoil/ims" })).test("SPOIL"));
+});
+
+test("patternWarning flags slash patterns that are plain text", () => {
+  const { patternWarning } = require("../extension/src/matcher.js");
+  assert.match(patternWarning("/(oops"), /plain text/);
+  assert.match(patternWarning("/r/gaming"), /plain text/);
+  assert.equal(patternWarning("/(oops/"), null, "invalid regex is an error, not a warning");
+  assert.equal(patternWarning("/gta/"), null);
+  assert.equal(patternWarning("spoiler"), null);
+  assert.equal(patternWarning("AC/DC"), null);
+  assert.equal(patternWarning(""), null);
+});
+
+test("styles: each covered part gets its filter's style; solid wins on overlap", () => {
+  const r = run({ id: "a", title: "spoiler gta", channel: "" }, [
+    filter({ pattern: "spoiler", style: "blur", cover: { thumbnail: true, title: true, channel: false, meta: false } }),
+    filter({ id: "f2", pattern: "gta", style: "solid", cover: { thumbnail: false, title: true, channel: false, meta: true } }),
+  ]);
+  assert.deepEqual(r.styles, { thumbnail: "blur", title: "solid", channel: null, meta: "solid" });
+  const missing = run({ id: "a", title: "spoiler", channel: "" }, [filter({ style: undefined })]);
+  assert.equal(missing.styles.thumbnail, "blur", "default is blur");
+  const removed = run({ id: "a", title: "spoiler", channel: "" }, [filter({ mode: "remove", style: "solid" })]);
+  assert.deepEqual(removed.styles, { thumbnail: null, title: null, channel: null, meta: null });
 });

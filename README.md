@@ -13,7 +13,7 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
   - **Reveal**: the card stays in place but is covered. Hover to see which keyword matched (`Matched "spoiler" · Unhide?`); click to unhide that video for the rest of the session.
   - **Remove**: the card is not shown at all.
 - **Per-filter cover parts** (reveal mode): pick any of *thumbnail*, *title*, *channel* (name + avatar), *meta* (views, date, badges).
-- **Global cover style**: blur (adjustable strength) or a solid colour.
+- **Cover style per filter**: blur or a solid colour. Blur strength and the colour are shared settings.
 - **Where it works**: home feed and the watch-page "Up next" sidebar. Search results are a stretch goal.
 - **Options page** to add, edit, enable/disable and delete filters, with a "test a title" box.
 - **Hover previews are blocked** on covered cards, so hovering doesn't autoplay what you hid.
@@ -36,9 +36,10 @@ After editing code, click the reload icon on the extension card and refresh YouT
 | Match in | Title, Channel, or both |
 | Mode | Reveal (cover + unhide on hover) or Remove |
 | Cover | Thumbnail / Title / Channel / Meta — reveal mode only |
+| Style | Blur or Solid — reveal mode only |
 | Enabled | Toggle without deleting |
 
-If several filters match one video: **Remove wins**; otherwise the covered parts are the union of all matching filters, and the hover label lists every matched keyword.
+If several filters match one video: **Remove wins**; otherwise the covered parts are the union of all matching filters (a part covered by both a blur and a solid filter is solid), and the hover label lists every matched keyword.
 
 Unhidden videos stay visible until the tab is closed or reloaded.
 

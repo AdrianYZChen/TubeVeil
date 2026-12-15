@@ -26,8 +26,7 @@ This file is written for a Claude Code session. Work phase by phase; each phase 
 {
   version: 1,
   enabled: true,                       // master switch
-  style: {
-    type: "blur",                      // "blur" | "solid"
+  style: {                             // shared by all filters
     blurPx: 14,                        // thumbnail blur; text uses max(8, blurPx*0.6)
     color: "#1f1f1f"                   // solid cover colour
   },
@@ -38,6 +37,7 @@ This file is written for a Claude Code session. Work phase by phase; each phase 
       fields: ["title", "channel"],    // subset of these two
       mode: "reveal",                  // "reveal" | "remove"
       cover: { thumbnail: true, title: true, channel: false, meta: false },
+      style: "blur",                   // "blur" | "solid"; solid wins where filters overlap
       enabled: true
     }
   ]

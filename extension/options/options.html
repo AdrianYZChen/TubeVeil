@@ -25,12 +25,7 @@
         </span>
       </label>
 
-      <fieldset class="style-row">
-        <legend>Cover style</legend>
-        <label class="choice"><input type="radio" name="style" value="blur"> Blur</label>
-        <label class="choice"><input type="radio" name="style" value="solid"> Solid colour</label>
-      </fieldset>
-
+      <p class="hint style-hint">Each filter chooses blur or solid colour; these settings are shared by all filters.</p>
       <div class="style-controls">
         <label class="inline" id="blur-row">
           Blur strength
@@ -61,6 +56,7 @@
               <th scope="col">Match in</th>
               <th scope="col">Mode</th>
               <th scope="col">Cover</th>
+              <th scope="col">Style</th>
               <th scope="col">On</th>
               <th scope="col"><span class="visually-hidden">Delete</span></th>
             </tr>
@@ -75,8 +71,8 @@
         <ul>
           <li>Plain text matches anywhere in the title or channel, ignoring case. Full-width characters match half-width ones (<code>ＧＴＡ</code> = <code>gta</code>).</li>
           <li>Wrap a pattern in slashes for a regular expression, e.g. <code>/\bgta ?6\b/</code>. Regexes are always case-insensitive.</li>
-          <li><strong>Reveal</strong> covers the parts you tick and shows a hover label to unhide the video. <strong>Remove</strong> hides the video completely.</li>
-          <li>If several filters match one video, Remove wins; otherwise the covered parts add up.</li>
+          <li><strong>Reveal</strong> covers the parts you tick, with blur or a solid colour, and shows a hover label to unhide the video. <strong>Remove</strong> hides the video completely.</li>
+          <li>If several filters match one video, Remove wins; otherwise the covered parts add up, and a part covered by both a blur and a solid filter is solid.</li>
         </ul>
       </details>
     </section>
@@ -112,6 +108,12 @@
         <label class="chip"><input type="checkbox" data-field="cover" value="title"> Title</label>
         <label class="chip"><input type="checkbox" data-field="cover" value="channel"> Channel</label>
         <label class="chip"><input type="checkbox" data-field="cover" value="meta"> Meta</label>
+      </td>
+      <td class="style-cell">
+        <select data-field="style" aria-label="Cover style">
+          <option value="blur">Blur</option>
+          <option value="solid">Solid</option>
+        </select>
       </td>
       <td>
         <input type="checkbox" data-field="enabled" class="switch" aria-label="Filter enabled">

@@ -13,7 +13,7 @@ const {
 const DEFAULTS = {
   version: 1,
   enabled: true,
-  style: { type: "blur", blurPx: 14, color: "#1f1f1f" },
+  style: { blurPx: 14, color: "#1f1f1f" },
   filters: [],
 };
 
@@ -42,7 +42,7 @@ test("normalizeConfig survives throwing getters", () => {
 test("normalizeConfig fixes bad global fields", () => {
   const c = normalizeConfig({
     enabled: "yes",
-    style: { type: "sparkles", blurPx: "abc", color: "red" },
+    style: { blurPx: "abc", color: "red" },
     filters: "nope",
   });
   assert.deepEqual(c, DEFAULTS);
@@ -51,9 +51,9 @@ test("normalizeConfig fixes bad global fields", () => {
 test("normalizeConfig clamps blur and keeps valid style", () => {
   assert.equal(normalizeConfig({ style: { blurPx: 999 } }).style.blurPx, 30);
   assert.equal(normalizeConfig({ style: { blurPx: -5 } }).style.blurPx, 4);
-  const c = normalizeConfig({ enabled: false, style: { type: "solid", blurPx: 20, color: "#ABCDEF" } });
+  const c = normalizeConfig({ enabled: false, style: { blurPx: 20, color: "#ABCDEF" } });
   assert.equal(c.enabled, false);
-  assert.deepEqual(c.style, { type: "solid", blurPx: 20, color: "#ABCDEF" });
+  assert.deepEqual(c.style, { blurPx: 20, color: "#ABCDEF" });
 });
 
 test("normalizeConfig drops bad filters and fills missing filter fields", () => {
@@ -72,6 +72,7 @@ test("normalizeConfig drops bad filters and fills missing filter fields", () => 
         fields: ["channel", "bogus"],
         mode: "remove",
         cover: { thumbnail: false, meta: true, extra: true },
+        style: "solid",
         enabled: false,
       },
       { pattern: "/(invalid/", fields: [], mode: "weird" },
@@ -84,6 +85,7 @@ test("normalizeConfig drops bad filters and fills missing filter fields", () => 
     fields: ["title", "channel"],
     mode: "reveal",
     cover: { thumbnail: true, title: true, channel: false, meta: false },
+    style: "blur",
     enabled: true,
   });
   assert.deepEqual(c.filters[1], {
@@ -92,6 +94,7 @@ test("normalizeConfig drops bad filters and fills missing filter fields", () => 
     fields: ["channel"],
     mode: "remove",
     cover: { thumbnail: false, title: true, channel: false, meta: true },
+    style: "solid",
     enabled: false,
   });
   // Invalid regex is kept so the options page can flag it; the matcher skips it.
@@ -124,6 +127,7 @@ test("makeFilter uses the Add filter defaults", () => {
     fields: ["title", "channel"],
     mode: "reveal",
     cover: { thumbnail: true, title: true, channel: false, meta: false },
+    style: "blur",
     enabled: true,
   });
   assert.notEqual(makeFilter("a").id, makeFilter("a").id);
@@ -167,4 +171,15 @@ test("saveConfig stores a normalised config and rejects on quota errors", async 
     },
   };
   await assert.rejects(saveConfig(DEFAULTS, full), /QUOTA/);
+});
+
+test("per-filter style: migrated from the old global style.type, bad values fixed", () => {
+  const old = normalizeConfig({
+    style: { type: "solid", blurPx: 10, color: "#000000" },
+    filters: [{ id: "a", pattern: "x" }, { id: "b", pattern: "y", style: "blur" }, { id: "c", pattern: "z", style: "glitter" }],
+  });
+  assert.deepEqual(old.filters.map((f) => f.style), ["solid", "blur", "solid"]);
+  assert.deepEqual(old.style, { blurPx: 10, color: "#000000" }, "global type dropped");
+  const fresh = normalizeConfig({ filters: [{ id: "a", pattern: "x", style: "glitter" }] });
+  assert.equal(fresh.filters[0].style, "blur");
 });

@@ -4,7 +4,8 @@
   const TubeVeil = (globalThis.TubeVeil = globalThis.TubeVeil || {});
 
   const PART_NAMES = ["thumbnail", "title", "channel", "meta"];
-  const REGEX_RE = /^\/(.+)\/([a-z]*)$/s;
+  // Only real JS flag letters count, so "/r/gaming" is plain text, not /r/ + flags.
+  const REGEX_RE = /^\/(.+)\/([dgimsuvy]*)$/s;
   // g and y make RegExp.test stateful (lastIndex), so they are dropped.
   const ALLOWED_FLAGS = new Set(["i", "m", "s", "u"]);
 
@@ -37,6 +38,15 @@
     }
   }
 
+  // A pattern that works but may not do what was meant, or null.
+  function patternWarning(pattern) {
+    if (typeof pattern !== "string" || patternError(pattern)) return null;
+    if (pattern.trim().startsWith("/") && !REGEX_RE.test(pattern)) {
+      return "Matched as plain text. To use a regex, end it with /";
+    }
+    return null;
+  }
+
   // Returns { test(text) -> boolean, label, filter } or null if unusable
   // (invalid regex or empty pattern).
   function compileFilter(filter) {
@@ -64,13 +74,19 @@
   function emptyParts() {
     return { thumbnail: false, title: false, channel: false, meta: false };
   }
+  function emptyStyles() {
+    return { thumbnail: null, title: null, channel: null, meta: null };
+  }
 
   // video = { id, title, channel }
-  // -> { action: "none" | "remove" | "cover", parts, labels }
+  // -> { action: "none" | "remove" | "cover", parts, styles, labels }
+  // styles[part] is "blur" | "solid" for covered parts, else null. When filters
+  // disagree on a part, "solid" wins (it hides more).
   function evaluate(video, compiledFilters) {
     const removeLabels = [];
     const coverLabels = [];
     const parts = emptyParts();
+    const styles = emptyStyles();
 
     for (const cf of compiledFilters || []) {
       if (!cf || !cf.filter || cf.filter.enabled === false) continue;
@@ -84,16 +100,21 @@
       } else {
         if (!coverLabels.includes(cf.label)) coverLabels.push(cf.label);
         const cover = f.cover || {};
-        for (const p of PART_NAMES) if (cover[p]) parts[p] = true;
+        const style = f.style === "solid" ? "solid" : "blur";
+        for (const p of PART_NAMES) {
+          if (!cover[p]) continue;
+          parts[p] = true;
+          if (styles[p] !== "solid") styles[p] = style;
+        }
       }
     }
 
-    if (removeLabels.length) return { action: "remove", parts: emptyParts(), labels: removeLabels };
-    if (coverLabels.length) return { action: "cover", parts, labels: coverLabels };
-    return { action: "none", parts, labels: [] };
+    if (removeLabels.length) return { action: "remove", parts: emptyParts(), styles: emptyStyles(), labels: removeLabels };
+    if (coverLabels.length) return { action: "cover", parts, styles, labels: coverLabels };
+    return { action: "none", parts, styles, labels: [] };
   }
 
-  const api = { PART_NAMES, normalize, patternError, compileFilter, compileFilters, evaluate };
+  const api = { PART_NAMES, normalize, patternError, patternWarning, compileFilter, compileFilters, evaluate };
   TubeVeil.matcher = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

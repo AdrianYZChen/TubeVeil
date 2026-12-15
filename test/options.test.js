@@ -59,19 +59,18 @@ async function setup(config) {
 
 const sample = {
   enabled: true,
-  style: { type: "solid", blurPx: 20, color: "#123456" },
+  style: { blurPx: 20, color: "#123456" },
   filters: [
-    { id: "f_a", pattern: "spoiler", fields: ["title"], mode: "reveal", cover: { thumbnail: true, title: false, channel: true, meta: false }, enabled: true },
-    { id: "f_b", pattern: "/gta ?6/", fields: ["title", "channel"], mode: "remove", cover: {}, enabled: false },
+    { id: "f_a", pattern: "spoiler", fields: ["title"], mode: "reveal", cover: { thumbnail: true, title: false, channel: true, meta: false }, style: "solid", enabled: true },
+    { id: "f_b", pattern: "/gta ?6/", fields: ["title", "channel"], mode: "remove", cover: {}, style: "blur", enabled: false },
   ],
 };
 
 test("renders the stored config", async () => {
   const t = await setup(sample);
   assert.equal(t.$("enabled").checked, true);
-  assert.equal(t.doc.querySelector('input[name="style"][value="solid"]').checked, true);
+  assert.equal(t.doc.querySelector('input[name="style"]'), null, "no global style choice any more");
   assert.equal(t.$("blurPx").value, "20");
-  assert.equal(t.$("blurPx").disabled, true, "blur slider disabled in solid mode");
   assert.equal(t.$("color").value, "#123456");
 
   const [a, b] = t.rows();
@@ -81,8 +80,11 @@ test("renders the stored config", async () => {
   assert.equal(t.field(a, "fields", "channel").checked, false);
   assert.equal(t.field(a, "mode").value, "reveal");
   assert.equal(t.field(a, "cover", "channel").checked, true);
+  assert.equal(t.field(a, "style").value, "solid");
+  assert.equal(t.field(a, "style").disabled, false);
   assert.equal(t.field(b, "mode").value, "remove");
   assert.equal(t.field(b, "cover", "thumbnail").disabled, true, "cover locked in remove mode");
+  assert.equal(t.field(b, "style").disabled, true, "style locked in remove mode");
   assert.equal(t.field(b, "enabled").checked, false);
   assert.equal(t.$("filter-count").textContent, "(2)");
   assert.equal(t.$("empty").hidden, true);
@@ -93,8 +95,8 @@ test("empty storage shows defaults and the empty state", async () => {
   const t = await setup();
   assert.equal(t.rows().length, 0);
   assert.equal(t.$("empty").hidden, false);
-  assert.equal(t.doc.querySelector('input[name="style"][value="blur"]').checked, true);
-  assert.equal(t.$("color").disabled, true, "colour disabled in blur mode");
+  assert.equal(t.$("blurPx").value, "14");
+  assert.equal(t.$("color").value, "#1f1f1f");
   t.close();
 });
 
@@ -109,6 +111,7 @@ test("Add filter (Enter) uses the defaults and saves", async () => {
   assert.deepEqual(f.fields, ["title", "channel"]);
   assert.equal(f.mode, "reveal");
   assert.deepEqual(f.cover, { thumbnail: true, title: true, channel: false, meta: false });
+  assert.equal(f.style, "blur");
   assert.equal(f.enabled, true);
   assert.equal(t.$("status").textContent, "Saved ✓");
   t.close();
@@ -210,15 +213,12 @@ test("delete removes the row and the stored filter", async () => {
 test("global settings are saved", async () => {
   const t = await setup(sample);
   t.toggle(t.$("enabled"));
-  const blur = t.doc.querySelector('input[name="style"][value="blur"]');
-  blur.checked = true;
-  blur.dispatchEvent(new t.w.Event("change", { bubbles: true }));
-  assert.equal(t.$("blurPx").disabled, false);
   t.type(t.$("blurPx"), "27");
   assert.equal(t.$("blurOut").textContent, "27 px");
+  t.type(t.$("color"), "#abcdef");
   await tick(SAVE_WAIT);
   assert.equal(t.stored().enabled, false);
-  assert.deepEqual(t.stored().style, { type: "blur", blurPx: 27, color: "#123456" });
+  assert.deepEqual(t.stored().style, { blurPx: 27, color: "#abcdef" });
   assert.ok(t.doc.body.classList.contains("is-off"));
   t.close();
 });
@@ -230,7 +230,7 @@ test("test box shows the live evaluate() result for unsaved edits", async () => 
 
   t.type(t.$("test-title"), "Huge SPOILER inside");
   assert.match(out.textContent, /Covered/);
-  assert.match(out.textContent, /Covers: Thumbnail, Channel/);
+  assert.match(out.textContent, /Covers: Thumbnail \(solid\), Channel \(solid\)/);
   assert.match(out.textContent, /Matched: "spoiler"/);
 
   t.type(t.$("test-title"), "GTA 6 trailer"); // matches a disabled remove filter
@@ -270,5 +270,38 @@ test("changes from another window re-render the page", async () => {
   assert.equal(t.$("enabled").checked, false);
   assert.equal(t.rows().length, 1);
   assert.equal(t.$("status").textContent, "Updated from another window");
+  t.close();
+});
+
+test("per-filter style select is saved", async () => {
+  const t = await setup(sample);
+  const row = t.rows()[0];
+  t.select(t.field(row, "style"), "blur");
+  await tick(SAVE_WAIT);
+  assert.equal(t.stored().filters[0].style, "blur");
+  t.select(t.field(row, "mode"), "remove");
+  assert.equal(t.field(row, "style").disabled, true);
+  t.close();
+});
+
+test("slash patterns that are plain text get an amber warning, not an error", async () => {
+  const t = await setup(sample);
+  const input = t.field(t.rows()[0], "pattern");
+  t.type(input, "/(oops");
+  assert.ok(input.classList.contains("warning"));
+  assert.ok(!input.classList.contains("invalid"));
+  assert.match(input.title, /plain text/);
+  t.type(input, "/(oops/");
+  assert.ok(input.classList.contains("invalid"));
+  assert.ok(!input.classList.contains("warning"));
+
+  // Live hint in the add box; adding still works (it's valid plain text).
+  t.type(t.$("add-pattern"), "/r/gaming");
+  assert.equal(t.$("add-error").hidden, false);
+  assert.ok(t.$("add-error").classList.contains("is-warning"));
+  t.add("/r/gaming");
+  assert.equal(t.rows().length, 3);
+  assert.equal(t.$("add-error").hidden, true);
+  assert.ok(t.field(t.rows()[2], "pattern").classList.contains("warning"));
   t.close();
 });

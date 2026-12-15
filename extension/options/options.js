@@ -11,12 +11,9 @@
   const ui = {
     status: $("status"),
     enabled: $("enabled"),
-    styleRadios: [...document.querySelectorAll('input[name="style"]')],
     blurPx: $("blurPx"),
     blurOut: $("blurOut"),
-    blurRow: $("blur-row"),
     color: $("color"),
-    colorRow: $("color-row"),
     addForm: $("add-form"),
     addPattern: $("add-pattern"),
     addError: $("add-error"),
@@ -80,20 +77,10 @@
 
   function renderGlobal() {
     ui.enabled.checked = cfg.enabled;
-    for (const r of ui.styleRadios) r.checked = r.value === cfg.style.type;
     ui.blurPx.value = String(cfg.style.blurPx);
     ui.blurOut.textContent = cfg.style.blurPx + " px";
     ui.color.value = cfg.style.color.toLowerCase();
-    syncStyleControls();
     document.body.classList.toggle("is-off", !cfg.enabled);
-  }
-
-  function syncStyleControls() {
-    const blur = cfg.style.type === "blur";
-    ui.blurPx.disabled = !blur;
-    ui.color.disabled = blur;
-    ui.blurRow.classList.toggle("disabled", !blur);
-    ui.colorRow.classList.toggle("disabled", blur);
   }
 
   ui.enabled.addEventListener("change", () => {
@@ -101,14 +88,6 @@
     document.body.classList.toggle("is-off", !cfg.enabled);
     changed();
   });
-  for (const r of ui.styleRadios) {
-    r.addEventListener("change", () => {
-      if (!r.checked) return;
-      cfg.style.type = r.value;
-      syncStyleControls();
-      changed();
-    });
-  }
   ui.blurPx.addEventListener("input", () => {
     cfg.style.blurPx = Number(ui.blurPx.value);
     ui.blurOut.textContent = cfg.style.blurPx + " px";
@@ -145,23 +124,31 @@
     for (const box of tr.querySelectorAll('[data-field="fields"]')) box.checked = f.fields.includes(box.value);
     tr.querySelector('[data-field="mode"]').value = f.mode;
     for (const box of tr.querySelectorAll('[data-field="cover"]')) box.checked = !!f.cover[box.value];
+    tr.querySelector('[data-field="style"]').value = f.style;
     tr.querySelector('[data-field="enabled"]').checked = f.enabled;
     syncRow(tr, f);
     return tr;
   }
 
-  // Row state that depends on the filter: invalid pattern, cover locked in remove mode.
+  // Row state that depends on the filter: invalid pattern or warning, cover
+  // and style locked in remove mode.
   function syncRow(tr, f) {
     const input = tr.querySelector('[data-field="pattern"]');
     const err = M.patternError(f.pattern);
+    const warn = err ? null : M.patternWarning(f.pattern);
     input.classList.toggle("invalid", !!err);
+    input.classList.toggle("warning", !!warn);
     input.setAttribute("aria-invalid", err ? "true" : "false");
-    input.title = err || "";
+    input.title = err || warn || "";
 
     const remove = f.mode === "remove";
+    const lockedTip = remove ? "Remove mode hides the whole video" : "";
     for (const box of tr.querySelectorAll('[data-field="cover"]')) box.disabled = remove;
-    tr.querySelector(".cover-cell").classList.toggle("disabled", remove);
-    tr.querySelector(".cover-cell").title = remove ? "Remove mode hides the whole video" : "";
+    tr.querySelector('[data-field="style"]').disabled = remove;
+    for (const cell of tr.querySelectorAll(".cover-cell, .style-cell")) {
+      cell.classList.toggle("disabled", remove);
+      cell.title = lockedTip;
+    }
     tr.classList.toggle("off", !f.enabled);
   }
 
@@ -187,6 +174,8 @@
       f.mode = el.value;
     } else if (field === "cover") {
       f.cover[el.value] = el.checked;
+    } else if (field === "style") {
+      f.style = el.value;
     } else if (field === "enabled") {
       f.enabled = el.checked;
     } else {
@@ -219,9 +208,7 @@
     const pattern = ui.addPattern.value;
     const err = M.patternError(pattern);
     if (err) {
-      ui.addError.textContent = err;
-      ui.addError.hidden = false;
-      ui.addPattern.classList.add("invalid");
+      showAddMessage(err, "error");
       return;
     }
     const f = C.makeFilter(pattern.trim());
@@ -229,12 +216,22 @@
     ui.rows.appendChild(buildRow(f));
     updateFilterCount();
     ui.addPattern.value = "";
+    showAddMessage(null);
     changed();
   });
   ui.addPattern.addEventListener("input", () => {
-    ui.addError.hidden = true;
-    ui.addPattern.classList.remove("invalid");
+    // Live hint while typing (e.g. a regex missing its closing slash); errors
+    // only appear on submit so an empty box isn't flagged.
+    showAddMessage(M.patternWarning(ui.addPattern.value), "warning");
   });
+
+  function showAddMessage(text, kind) {
+    ui.addError.textContent = text || "";
+    ui.addError.hidden = !text;
+    ui.addError.classList.toggle("is-warning", kind === "warning");
+    ui.addPattern.classList.toggle("invalid", !!text && kind === "error");
+    ui.addPattern.classList.toggle("warning", !!text && kind === "warning");
+  }
 
   // ---------- Test box ----------
 
@@ -252,7 +249,7 @@
     out.appendChild(textEl("span", "pill " + r.action, names[r.action]));
 
     if (r.action === "cover") {
-      const parts = M.PART_NAMES.filter((p) => r.parts[p]).map((p) => PART_LABELS[p]);
+      const parts = M.PART_NAMES.filter((p) => r.parts[p]).map((p) => PART_LABELS[p] + " (" + r.styles[p] + ")");
       out.appendChild(textEl("span", "detail", "Covers: " + (parts.length ? parts.join(", ") : "nothing (label only)")));
     }
     if (r.labels.length) {

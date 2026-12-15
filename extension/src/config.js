@@ -17,7 +17,8 @@
   const DEFAULT_CONFIG = Object.freeze({
     version: CONFIG_VERSION,
     enabled: true,
-    style: Object.freeze({ type: "blur", blurPx: 14, color: "#1f1f1f" }),
+    // Shared by all filters; each filter picks blur or solid (filter.style).
+    style: Object.freeze({ blurPx: 14, color: "#1f1f1f" }),
     filters: Object.freeze([]),
   });
 
@@ -46,13 +47,16 @@
       fields: FIELDS.slice(),
       mode: "reveal",
       cover: Object.assign({}, DEFAULT_COVER),
+      style: "blur",
       enabled: true,
     };
   }
 
   // Returns a clean filter, or null if it is structurally unusable.
   // Invalid regexes are kept (the options page flags them; the matcher skips them).
-  function normalizeFilter(raw, seenIds) {
+  // `fallbackStyle` migrates configs from before per-filter styles, which had
+  // one global style.type.
+  function normalizeFilter(raw, seenIds, fallbackStyle) {
     if (!isObject(raw)) return null;
     if (typeof raw.pattern !== "string" || raw.pattern.trim() === "") return null;
 
@@ -75,6 +79,7 @@
       fields,
       mode: MODES.includes(raw.mode) ? raw.mode : "reveal",
       cover,
+      style: STYLE_TYPES.includes(raw.style) ? raw.style : fallbackStyle,
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
     };
   }
@@ -89,11 +94,12 @@
       let blurPx = Number(style.blurPx);
       blurPx = Number.isFinite(blurPx) ? Math.min(BLUR_MAX, Math.max(BLUR_MIN, Math.round(blurPx))) : d.blurPx;
 
+      const fallbackStyle = STYLE_TYPES.includes(style.type) ? style.type : "blur";
       const seenIds = new Set();
       const filters = [];
       if (Array.isArray(src.filters)) {
         for (const f of src.filters) {
-          const nf = normalizeFilter(f, seenIds);
+          const nf = normalizeFilter(f, seenIds, fallbackStyle);
           if (nf) filters.push(nf);
         }
       }
@@ -102,7 +108,6 @@
         version: CONFIG_VERSION,
         enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_CONFIG.enabled,
         style: {
-          type: STYLE_TYPES.includes(style.type) ? style.type : d.type,
           blurPx,
           color: typeof style.color === "string" && COLOR_RE.test(style.color) ? style.color : d.color,
         },

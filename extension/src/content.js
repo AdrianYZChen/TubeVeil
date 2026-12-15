@@ -5,8 +5,9 @@
 //   card  data-tv-done   processed (clears the pending/hidden state)
 //   card  data-tv-key    "id|title|channel" last evaluated, to detect recycling
 //   card  data-tv-state  "removed" | "covered"
-//   part  data-tv-cover  "thumbnail" | "title" | "channel" | "meta"
-//   html  data-tv-pending, data-tv-style, data-tv-no-preview, --tv-* variables
+//   part  data-tv-cover        "thumbnail" | "title" | "channel" | "meta"
+//   part  data-tv-cover-style  "blur" | "solid" (per filter; solid wins on overlap)
+//   html  data-tv-pending, data-tv-no-preview, --tv-* variables
 // The only element we add is the hover label, div.tv-label, inside covered cards.
 "use strict";
 (function () {
@@ -64,7 +65,6 @@
     state.cfg = C.normalizeConfig(raw);
     state.compiled = M.compileFilters(state.cfg.filters);
     const style = state.cfg.style;
-    html.setAttribute("data-tv-style", style.type);
     html.style.setProperty("--tv-blur", style.blurPx + "px");
     html.style.setProperty("--tv-blur-text", Math.max(8, Math.round(style.blurPx * 0.6)) + "px");
     html.style.setProperty("--tv-color", style.color);
@@ -197,10 +197,12 @@
       for (const el of found[name]) {
         wanted.add(el);
         if (el.getAttribute("data-tv-cover") !== name) el.setAttribute("data-tv-cover", name);
+        const look = result.styles[name] || "blur";
+        if (el.getAttribute("data-tv-cover-style") !== look) el.setAttribute("data-tv-cover-style", look);
       }
     }
     for (const el of card.querySelectorAll("[data-tv-cover]")) {
-      if (!wanted.has(el)) el.removeAttribute("data-tv-cover");
+      if (!wanted.has(el)) uncover(el);
     }
     ensureLabel(card, result.labels, id);
   }
@@ -238,9 +240,14 @@
     if (label.title !== title) label.title = title;
   }
 
+  function uncover(el) {
+    el.removeAttribute("data-tv-cover");
+    el.removeAttribute("data-tv-cover-style");
+  }
+
   function clearEffects(card) {
     card.removeAttribute("data-tv-state");
-    for (const el of card.querySelectorAll("[data-tv-cover]")) el.removeAttribute("data-tv-cover");
+    for (const el of card.querySelectorAll("[data-tv-cover]")) uncover(el);
     const label = labelOf(card);
     if (label) label.remove();
     results.delete(card);
