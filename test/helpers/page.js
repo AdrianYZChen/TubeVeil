@@ -95,7 +95,11 @@ const NOTIFICATION = {
 function withEndWall(html) {
   return html.replace(
     "</body>",
-    "<ytd-player><div id='movie_player' class='html5-video-player'>" + fixture("endscreen-wall.html") + "</div></ytd-player></body>"
+    "<ytd-player><div id='movie_player' class='html5-video-player'>" +
+      fixture("endscreen-wall.html") +
+      "<div class='ytp-ce-element-container'>" + fixture("endscreen-cards.html") + "</div>" +
+      "<div class='ytp-autonav-endscreen'>" + fixture("endscreen-autonav.html") + "</div>" +
+      "</div></ytd-player></body>"
   );
 }
 

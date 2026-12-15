@@ -53,6 +53,15 @@
   // title, author and "views • date" spans. The player lays the tiles out itself.
   const PLAYER_TILE = "a.ytp-modern-videowall-still";
   const PLAYER_TILE_PART = ".ytp-modern-videowall-still-";
+  // In-video end-screen element (endscreen-cards.html), shown in the last
+  // seconds: a div the player positions with inline left/top, holding a
+  // background-image thumbnail and a link with the title and duration. No
+  // channel name. Channel/website/subscribe elements have no watch link and
+  // are left alone.
+  const END_SCREEN_ELEMENT = "div.ytp-ce-element";
+  // Autoplay countdown, "Up next in 5" (endscreen-autonav.html).
+  const AUTONAV = "div.ytp-autonav-endscreen-upnext-container";
+  const PLAYER_CARDS = [PLAYER_TILE, END_SCREEN_ELEMENT, AUTONAV];
 
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
@@ -65,6 +74,8 @@
     "ytd-compact-video-renderer", // LEGACY sidebar
     NOTIFICATION, // bell menu
     PLAYER_TILE, // end wall / fullscreen grid in the video player
+    END_SCREEN_ELEMENT, // end-screen video tiles during the last seconds
+    AUTONAV, // autoplay countdown
     // Fallback: any other lockup (YouTube's newer card layout) not inside a
     // card above, so pages moving to it (search, channel pages, playlists and
     // Mixes) keep being filtered. Nested lockups belong to their outer card.
@@ -83,6 +94,8 @@
       WATCH_CARD_HERO + " #call-to-action-button", // "Play trailer", over the image
       NOTIFICATION + " .thumbnail-container",
       PLAYER_TILE_PART + "image", // incl. the duration badge
+      END_SCREEN_ELEMENT + " .ytp-ce-covering-image",
+      AUTONAV + " .ytp-autonav-endscreen-upnext-thumbnail",
     ],
     title: [
       "yt-lockup-metadata-view-model h3",
@@ -94,6 +107,8 @@
       WATCH_CARD_ITEM + " .title-wrapper",
       NOTIFICATION + " .message", // the whole message, channel name included
       PLAYER_TILE_PART + "info-title",
+      END_SCREEN_ELEMENT + " .ytp-ce-video-title",
+      AUTONAV + " .ytp-autonav-endscreen-upnext-title",
     ],
     channel: [
       "yt-decorated-avatar-view-model", // avatar
@@ -104,6 +119,8 @@
       WATCH_CARD_ITEM + " .byline",
       NOTIFICATION + " #avatar",
       PLAYER_TILE_PART + "info-author",
+      AUTONAV + " .ytp-autonav-endscreen-upnext-author",
+      AUTONAV + " .ytp-autonav-author-and-view", // "Author • views" (compact layout)
       "#avatar-link", // LEGACY
     ],
     meta: [
@@ -118,6 +135,8 @@
       WATCH_CARD_ITEM + " .subtitle", // views, date
       NOTIFICATION + " .metadata", // "22 hours ago"
       PLAYER_TILE_PART + "view-count-and-date-info",
+      END_SCREEN_ELEMENT + " .ytp-ce-video-duration",
+      AUTONAV + " .ytp-autonav-view-and-date",
     ],
   };
 
@@ -130,8 +149,8 @@
     shortsTitle: ["ytm-shorts-lockup-view-model h3"],
     shortsTitleAttr: ["ytm-shorts-lockup-view-model h3 a[title]"],
     notificationMessage: [NOTIFICATION + " .message"],
-    playerTitle: [PLAYER_TILE_PART + "info-title"],
-    playerChannel: [PLAYER_TILE_PART + "info-author"],
+    playerTitle: [PLAYER_TILE_PART + "info-title", ".ytp-ce-video-title", ".ytp-autonav-endscreen-upnext-title"],
+    playerChannel: [PLAYER_TILE_PART + "info-author", ".ytp-autonav-endscreen-upnext-author"],
   };
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
@@ -288,12 +307,14 @@
     return { id, title, channel, kind, area: "notifications" };
   }
 
-  // Player end-wall tile (the card is the link itself) -> { ..., area: "player" }.
-  function extractPlayerTile(card) {
-    const id = videoIdFromHref(card.getAttribute("href"));
+  // Video player cards (end wall tile, which is the link itself; end-screen
+  // element; autoplay countdown) -> { ..., area: "player" }.
+  function extractPlayerCard(card) {
+    const link = card.matches(WATCH_LINK) ? card : card.querySelector(WATCH_LINK);
+    const id = link && videoIdFromHref(link.getAttribute("href"));
     if (!id) return null;
     const titleNode = first(card, TEXT_SOURCES.playerTitle);
-    // aria-label is "Title 13 minutes, 28 seconds": only a fallback.
+    // aria-label adds the duration or ", video": only a fallback.
     const title = cleanText(titleNode && titleNode.textContent) || cleanText(card.getAttribute("aria-label"));
     const channelNode = first(card, TEXT_SOURCES.playerChannel);
     return { id, title, channel: cleanText(channelNode && channelNode.textContent), kind: "video", area: "player" };
@@ -307,7 +328,7 @@
     if (!card || !card.querySelector) return null;
     if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
     if (card.matches(NOTIFICATION)) return extractNotification(card);
-    if (card.matches(PLAYER_TILE)) return extractPlayerTile(card);
+    if (card.matches(PLAYER_CARDS.join(", "))) return extractPlayerCard(card);
     if (card.matches(WATCH_CARD_HEADER + ", " + WATCH_CARD_HERO)) return extractWatchCardHead(card);
 
     const link = card.querySelector(WATCH_LINK);

@@ -973,3 +973,13 @@ test("player tiles keep YouTube's own positioning; other cards don't get the mar
   assert.equal(t.doc.querySelectorAll("[data-tv-positioned]").length, 0);
   t.close();
 });
+
+test("end-screen element and autoplay countdown: covered, positioned by the player, clicks blocked", async () => {
+  const t = await setup(cfg([f("marcos ceifeiro", "reveal", { style: "solid" }), f("aztecross", "remove", { fields: ["channel"] })]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce = t.card("IACptoEoVko");
+  assert.ok(ce.classList.contains("ytp-ce-element"));
+  assert.equal(ce.getAttribute("data-tv-state"), "covered");
+  assert.ok(click(t.w, ce.querySelector(".ytp-ce-video-duration")), "click blocked");
+  assert.ok(removed(t.card("yllmbotPAXA")));
+  t.close();
+});

@@ -360,3 +360,45 @@ test("player end wall: 12 tiles, each its own card, with every part", () => {
   parts.title[0].textContent = "";
   assert.match(extractVideo(tile).title, /^'Dune: Part Three'/);
 });
+
+test("end-screen element (last seconds): id, title, no channel; parts", () => {
+  const doc = new JSDOM(fixture("endscreen-cards.html")).window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "IACptoEoVko",
+    title: "A Resposta do Marcos Ceifeiro + Resposta da Gih Pink e Krisma",
+    channel: "",
+    kind: "video",
+    area: "player",
+  });
+  const parts = findParts(card);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-ce-covering-image"));
+  assert.ok(parts.title[0].classList.contains("ytp-ce-video-title"));
+  assert.equal(parts.channel.length, 0);
+  assert.equal(text(parts.meta[0]), "6:17:14");
+  // A channel end-screen element (no watch link) is not a video.
+  card.querySelector("a").setAttribute("href", "https://www.youtube.com/@someone");
+  assert.equal(extractVideo(card), null);
+});
+
+test("autoplay countdown: id, title, author; parts", () => {
+  const doc = new JSDOM(fixture("endscreen-autonav.html")).window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "yllmbotPAXA",
+    title: "🔴 CRYO PVE TODAY + SILVER PALACE",
+    channel: "Aztecross",
+    kind: "video",
+    area: "player",
+  });
+  const parts = findParts(card);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-autonav-endscreen-upnext-thumbnail"));
+  assert.equal(text(parts.title[0]), "🔴 CRYO PVE TODAY + SILVER PALACE");
+  assert.deepEqual(parts.channel.map(text), ["Aztecross", "Aztecross • 1.5K watching"]);
+  assert.equal(text(parts.meta[0]), "1.5K watching");
+  // The "Up next in 2" header stays visible.
+  const all = Object.values(parts).flat();
+  assert.ok(!all.some((el) => el.contains(card.querySelector(".ytp-autonav-endscreen-upnext-header"))));
+});
