@@ -1,0 +1,89 @@
+/* TubeVeil cover styles. Only TubeVeil's own attributes/classes here:
+   YouTube selectors live in src/selectors.js (content.js generates the
+   pending and hover-preview rules from them). */
+
+[data-tv-state="removed"] {
+  display: none !important;
+}
+
+/* --- Cover --- */
+[data-tv-state="covered"] {
+  position: relative;
+}
+[data-tv-state="covered"] [data-tv-cover] {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Blur: thumbnails use --tv-blur, text parts the lighter --tv-blur-text. */
+[data-tv-state="covered"] [data-tv-cover-style="blur"] {
+  filter: blur(var(--tv-blur-text, 8px)) !important;
+}
+[data-tv-state="covered"] [data-tv-cover="thumbnail"][data-tv-cover-style="blur"] {
+  filter: blur(var(--tv-blur, 14px)) !important;
+  /* Applied after the filter, so the blur stays inside the thumbnail. */
+  clip-path: inset(0 round 12px);
+}
+
+/* Solid: a block of colour over each part. */
+[data-tv-state="covered"] [data-tv-cover-style="solid"] {
+  position: relative !important;
+  color: transparent !important;
+}
+/* Hide the part's own content so nothing (descenders, overflowing text,
+   icons) can peek out past the colour block. ::after belongs to the part
+   itself, so it stays visible. */
+[data-tv-state="covered"] [data-tv-cover-style="solid"] * {
+  visibility: hidden !important;
+}
+[data-tv-state="covered"] [data-tv-cover-style="solid"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--tv-color, #1f1f1f);
+  border-radius: 8px;
+  z-index: 2;
+}
+
+/* --- Reveal label: shown while hovering a covered card --- */
+/* Hidden with opacity, not display:none, so it stays keyboard-focusable. */
+.tv-label {
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 15, 15, 0.88);
+  color: #fff;
+  font: 500 12px/1.4 Roboto, Arial, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+[data-tv-state="covered"]:hover > .tv-label,
+.tv-label:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tv-label:focus-visible {
+  outline: 2px solid #3ea6ff;
+  outline-offset: 2px;
+}
+.tv-label-matched {
+  overflow-wrap: anywhere;
+}
+.tv-label-action {
+  font-weight: 700;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.tv-label:hover .tv-label-action {
+  color: #3ea6ff;
+}

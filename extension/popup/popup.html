@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TubeVeil</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <img src="../icons/icon48.png" alt="" width="22" height="22">
+    <h1>TubeVeil</h1>
+    <label class="master" title="Turn TubeVeil on or off everywhere">
+      <span class="visually-hidden">Enabled</span>
+      <input type="checkbox" id="enabled" class="switch">
+    </label>
+  </header>
+
+  <section class="tab-info" aria-live="polite">
+    <p class="section-label">On this tab</p>
+    <div id="counts" class="counts" hidden>
+      <div class="count"><span id="covered" class="num">0</span><span class="what">covered</span></div>
+      <div class="count"><span id="removed" class="num">0</span><span class="what">removed</span></div>
+    </div>
+    <p id="tab-message" class="message" hidden></p>
+  </section>
+
+  <p id="filters-summary" class="summary"></p>
+
+  <button type="button" id="open-options" class="primary">Open options</button>
+
+  <script src="../src/config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
