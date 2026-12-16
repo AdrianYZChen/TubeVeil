@@ -1044,3 +1044,11 @@ test("Unhide works when YouTube stacks a transparent link over the label (end-sc
   t.close();
   other.close();
 });
+
+test("search: the artist card's videos don't make an unrelated Remove filter 'too broad'", async () => {
+  const html = searchPageHtml().replace("</div></ytd-item-section-renderer>", fixture("search-official-card.html") + "</div></ytd-item-section-renderer>");
+  const t = await setup(cfg([f("taylor swift - ")]), html, YT + "/results?search_query=pop+music");
+  const artistVideo = t.card("e-ORhEE9VVg"); // "Taylor Swift - Blank Space"
+  assert.ok(removed(artistVideo), "removed, not softened to a cover");
+  t.close();
+});

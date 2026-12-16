@@ -414,3 +414,59 @@ test("autoplay: the Cancel button is found only while the countdown runs", () =>
   // Other cards never have one.
   assert.equal(autoplayCancelFor(findCards(new JSDOM(fixture("endscreen-cards.html")).window.document.body)[0]), null);
 });
+
+// Search survey (2026-12-16): one fixture per search block.
+function searchCards(name) {
+  const doc = new JSDOM("<ytd-search><div id='contents'>" + fixture(name) + "</div></ytd-search>").window.document;
+  return findCards(doc.body);
+}
+
+test("search film result: title, channel; synopsis covered with the title, details as meta", () => {
+  const [card, ...rest] = searchCards("search-movie.html");
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), { id: "herRuccntNE", title: "Inception", channel: "YouTube Movies & TV", kind: "video" });
+  const parts = findParts(card);
+  assert.ok(parts.title.some((el) => el.id === "description-text"), "synopsis");
+  assert.deepEqual(parts.meta.map(text), ["Fantasy • 2020", "Actors: Ken Watanabe, Cillian Murphy, Tom Hardy Director: Christopher Nolan"]);
+  assert.ok(parts.thumbnail.length && parts.channel.length);
+});
+
+test("search shelves of grid videos (Top news, an artist's videos), incl. a Short", () => {
+  for (const [name, n] of [["search-shelf-news-1.html", 6], ["search-shelf-news-2.html", 6], ["search-shelf-musician.html", 5]]) {
+    const cards = searchCards(name);
+    assert.equal(cards.length, n, name);
+    for (const card of cards) {
+      const v = extractVideo(card);
+      assert.ok(v && v.id && v.title && v.channel, name);
+      const parts = findParts(card);
+      for (const p of ["thumbnail", "title", "channel", "meta"]) assert.ok(parts[p].length, name + " " + p);
+    }
+  }
+  const short = searchCards("search-shelf-news-1.html").map(extractVideo).find((v) => v.kind === "short");
+  assert.deepEqual(short, {
+    id: "4HgPcDoXxtA",
+    title: "Maureen's Theory About Taylor Swift's Pregnancy Rumors... Relating to Blake Lively and Vanity Fair",
+    channel: "Megyn Kelly",
+    kind: "short",
+  });
+});
+
+test("search blocks already covered by existing cards: Mix, artist card, Latest from, video series", () => {
+  const mix = searchCards("search-mix.html");
+  assert.equal(mix.length, 1);
+  assert.equal(extractVideo(mix[0]).title, "Mix • Lofi hip hop");
+  const artist = searchCards("search-official-card.html");
+  assert.equal(artist.length, 11);
+  assert.ok(artist.every((c) => c.tagName.toLowerCase() === "yt-lockup-view-model" && extractVideo(c)));
+  assert.ok(artist.every((c) => c.closest("yt-official-card-view-model")));
+  for (const name of ["search-shelf-latest-from.html", "search-video-series.html"]) {
+    const cards = searchCards(name);
+    assert.ok(cards.length >= 1 && cards.every((c) => c.tagName.toLowerCase() === "ytd-video-renderer" && extractVideo(c)), name);
+  }
+});
+
+test("sponsored search results are skipped", () => {
+  const cards = searchCards("search-sponsored.html");
+  assert.equal(cards.length, 1);
+  assert.equal(extractVideo(cards[0]), null);
+});

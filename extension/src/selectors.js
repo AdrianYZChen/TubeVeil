@@ -72,7 +72,9 @@
 
   const CARD_ROOTS = [
     "ytd-rich-item-renderer", // home grid item (wraps a yt-lockup-view-model or a Shorts lockup)
-    "ytd-video-renderer", // SEARCH result
+    "ytd-video-renderer", // SEARCH result (also inside "Latest from …" shelves, video series)
+    "ytd-movie-renderer", // SEARCH film result (search-movie.html)
+    "ytd-grid-video-renderer", // SEARCH shelf item, e.g. "Top news" or an artist's videos (search-shelf-news-*.html)
     "grid-shelf-view-model .ytGridShelfViewModelGridShelfItem", // SEARCH Shorts shelf item (wraps a Shorts lockup)
     WATCH_CARD_HEADER, // SEARCH watch card
     WATCH_CARD_HERO,
@@ -110,6 +112,7 @@
       "#video-title", // SEARCH (and LEGACY)
       "ytd-video-renderer .metadata-snippet-container", // SEARCH: description snippet, can spoil like the title
       "ytd-video-renderer ytd-expandable-metadata-renderer", // SEARCH: "✦ Summary" box (AI summary), incl. its expand button
+      "ytd-movie-renderer #description-text", // SEARCH film: synopsis
       WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
       WATCH_CARD_ITEM + " .title-wrapper",
       NOTIFICATION + " .message", // the whole message, channel name included
@@ -138,6 +141,7 @@
       META_VIEW + " > " + ROW + ":not(:first-child)", // sidebar: whole views/date row
       ".shortsLockupViewModelHostMetadataSubhead", // Shorts: view count
       "#metadata-line", // SEARCH (and LEGACY): views, date
+      "ytd-movie-renderer .movie-metadata-list", // SEARCH film: genre • year; actors, director
       WATCH_CARD_HEADER + " #watch-card-subtitle", // "2026 film"
       WATCH_CARD_ITEM + " .subtitle", // views, date
       NOTIFICATION + " .metadata", // "22 hours ago"
@@ -167,7 +171,9 @@
   // Any link that opens a video (blocked on covered cards).
   const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK;
   // Cards that are never videos, even if a watch link appears inside them.
-  const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer"];
+  // Sponsored search results (ytd-search-pyv-renderer, search-sponsored.html)
+  // wrap a lockup, which would otherwise be a card.
+  const SKIP = ["ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-search-pyv-renderer"];
   // Confirmed 2026-12-16 on Home and search: the playing preview <video> sits in
   // div#inline-preview-player < ... < ytd-video-preview < ytd-video-preview-loader
   // < div#video-preview, directly under ytd-app (outside every card).
@@ -177,8 +183,10 @@
   const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="]):not([href*="/shorts/"])'];
   // Buttons that play the video, so never safe on a covered card.
   const PLAY_CONTROLS = ["ytd-call-to-action-button-renderer"];
-  // Cards that aren't search results proper; left out of the too-broad count.
-  const SEARCH_SIDE_PANELS = [WATCH_CARD];
+  // Cards that aren't search results proper; left out of the too-broad count:
+  // the film panel, and the artist card (search-official-card.html: an
+  // artist header over a row of the artist's videos, which are lockups).
+  const SEARCH_SIDE_PANELS = [WATCH_CARD, "yt-official-card-view-model"];
 
   const CARD_SELECTOR = CARD_ROOTS.join(", ");
   // Matches only outermost cards, like findCards (for generated CSS).
@@ -333,14 +341,24 @@
   // video player's end wall).
   function extractVideo(card) {
     if (!card || !card.querySelector) return null;
-    if (card.matches(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
+    if (card.closest(SKIP_SELECTOR) || card.querySelector(SKIP_SELECTOR)) return null;
     if (card.matches(NOTIFICATION)) return extractNotification(card);
     if (card.matches(PLAYER_CARDS.join(", "))) return extractPlayerCard(card);
     if (card.matches(WATCH_CARD_HEADER + ", " + WATCH_CARD_HERO)) return extractWatchCardHead(card);
 
-    const link = card.querySelector(WATCH_LINK);
-    const id = link && videoIdFromHref(link.getAttribute("href"));
-    if (!id) return extractShort(card);
+    let link = card.querySelector(WATCH_LINK);
+    let id = link && videoIdFromHref(link.getAttribute("href"));
+    let kind = "video";
+    if (!id) {
+      const short = extractShort(card);
+      if (short) return short;
+      // A Short in an ordinary card (e.g. a "Top news" shelf item): read it
+      // like a video, but it counts as a Short.
+      link = card.querySelector(SHORTS_LINK);
+      id = link && videoIdFromHref(link.getAttribute("href"));
+      if (!id) return null;
+      kind = "short";
+    }
 
     const titleNode = first(card, TEXT_SOURCES.title);
     let title = cleanText(titleNode && titleNode.textContent);
@@ -357,7 +375,7 @@
     const channelNode = first(card, TEXT_SOURCES.channel);
     const channel = cleanText(channelNode && channelNode.textContent);
 
-    return { id, title, channel, kind: "video" };
+    return { id, title, channel, kind };
   }
 
   // The autoplay Cancel button for an autoplay card that is counting down,

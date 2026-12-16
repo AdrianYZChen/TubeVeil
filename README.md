@@ -23,7 +23,7 @@ Hide YouTube recommendations that match your keywords. For each filter you choos
   - **Remove**: the card is not shown at all.
 - **Per-filter cover parts** (reveal mode): pick any of *thumbnail*, *title*, *channel* (name + avatar), *meta* (views, date, badges).
 - **Cover style per filter**: blur or a solid colour. Blur strength and the colour are shared settings.
-- **Where it works**, each with its own switch: the home feed, "Up next" beside a video (and the player's end screens: the tiles in the last seconds, the video wall and the autoplay countdown), search results (including the film/show panel some searches show), the Subscriptions feed and channel pages, and Shorts in those feeds. Any other YouTube page, and the notifications (bell) menu, is always filtered.
+- **Where it works**, each with its own switch: the home feed, "Up next" beside a video (and the player's end screens: the tiles in the last seconds, the video wall and the autoplay countdown), search results (including film results, news and artist shelves, Mixes, and the film/show panel some searches show), the Subscriptions feed and channel pages, and Shorts in those feeds. Any other YouTube page, and the notifications (bell) menu, is always filtered.
 - **Search-aware**: on a results page, a filter that matches what you searched for is paused, so searching for a keyword still shows it. A Remove filter that is only related to your search (shares a word with it, or would hide more than half the results) covers those videos instead of removing them. The label and the popup say when this happens. Set a filter to *Search: always* for strict spoiler protection.
 - **Options page** to add, edit, enable/disable and delete filters (with undo), with a "test a title" box. Changes apply to open YouTube tabs immediately, no reload needed.
 - **Backup and share**: export your filters and settings to a file, and import one (add to your filters, or replace everything).
@@ -61,7 +61,8 @@ Unhidden videos stay visible until the tab is closed or reloaded.
 
 ### Known limitations (v0.2)
 
-- Not filtered yet: the full-screen Shorts player, and some search blocks (being surveyed for v1.0).
+- Not filtered yet: the full-screen Shorts player. In search results, film results, news and artist shelves, Mixes and the artist card are filtered; "Searches related to" cards and podcast shelves didn't appear in our survey and are untested.
+- Ads and sponsored results are never touched.
 - End-screen tiles shown during a video's last seconds have no channel name, so channel-only filters don't match them.
 - Shorts cards have no channel name, so channel-only filters don't match Shorts.
 - Matching uses the title and channel name only (not descriptions).
