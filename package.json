@@ -1,11 +1,12 @@
 {
   "name": "tubeveil",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Cover or remove YouTube recommendations that match your keyword filters.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "pack": "node scripts/pack.js"
   },
   "devDependencies": {
     "jsdom": "^24.1.3"

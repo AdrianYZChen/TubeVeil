@@ -17,9 +17,11 @@
     searchNote: $("search-note"),
     summary: $("filters-summary"),
     openOptions: $("open-options"),
+    reloadTab: $("reload-tab"),
   };
 
   let cfg = null;
+  let tabToReload = null; // a YouTube tab without our content script
 
   function render() {
     if (!cfg) return;
@@ -39,9 +41,11 @@
     ui.counts.hidden = true;
     ui.message.hidden = false;
     ui.message.textContent = text;
+    ui.reloadTab.hidden = tabToReload === null;
   }
 
   async function refreshCounts() {
+    tabToReload = null;
     if (cfg && !cfg.enabled) {
       showMessage("TubeVeil is off. Nothing is hidden.");
       return;
@@ -68,10 +72,13 @@
       ui.covered.textContent = String(n.covered);
       ui.removed.textContent = String(n.removed);
       ui.message.hidden = true;
+      ui.reloadTab.hidden = true;
       ui.counts.hidden = false;
       showSearchNote(n.search);
     } catch (_) {
       // No content script: the tab was open before TubeVeil was installed or reloaded.
+      // tabs.reload needs no permission.
+      tabToReload = tab.id;
       showMessage("Reload this YouTube tab to start TubeVeil here.");
     }
   }
@@ -100,6 +107,12 @@
     }
     render();
     refreshCounts();
+  });
+
+  ui.reloadTab.addEventListener("click", () => {
+    if (tabToReload === null) return;
+    chrome.tabs.reload(tabToReload);
+    window.close();
   });
 
   ui.openOptions.addEventListener("click", () => {

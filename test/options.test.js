@@ -385,3 +385,89 @@ test("'In search' select is saved; the test box can simulate a search", async ()
   assert.deepEqual(t.stored().filters.map((f) => f.search), ["auto", "always"]);
   t.close();
 });
+
+test("delete offers Undo, which restores the filter in place and saves", async () => {
+  const t = await setup(sample);
+  const before = t.stored().filters.map((f) => f.id);
+  t.rows()[0].querySelector('[data-action="delete"]').click();
+  await tick(SAVE_WAIT);
+  assert.ok(!t.$("undo").hidden);
+  assert.match(t.$("undo-text").textContent, /Deleted "spoiler"/);
+  assert.equal(t.stored().filters.length, before.length - 1);
+  t.$("undo-button").click();
+  await tick(SAVE_WAIT);
+  assert.ok(t.$("undo").hidden);
+  assert.deepEqual(t.stored().filters.map((f) => f.id), before);
+  assert.deepEqual(t.rows().map((r) => r.dataset.id), before);
+  t.close();
+});
+
+test("export downloads the settings as a JSON file", async () => {
+  const t = await setup(sample);
+  let link = null;
+  t.w.HTMLAnchorElement.prototype.click = function () {
+    link = { href: this.href, download: this.download };
+  };
+  t.$("export").click();
+  assert.match(link.download, /^tubeveil-settings-\d{4}-\d{2}-\d{2}\.json$/);
+  const prefix = "data:application/json;charset=utf-8,";
+  assert.ok(link.href.startsWith(prefix));
+  const data = JSON.parse(decodeURIComponent(link.href.slice(prefix.length)));
+  assert.equal(data.tubeveil, 1);
+  assert.deepEqual(data.config, t.stored());
+  t.close();
+});
+
+// Simulate picking a file in the import dialog.
+async function pickFile(t, text) {
+  const input = t.$("import-file");
+  Object.defineProperty(input, "files", { configurable: true, value: [{ name: "x.json", text: async () => text }] });
+  input.dispatchEvent(new t.w.Event("change", { bubbles: true }));
+  await tick();
+}
+
+test("import: add to my filters merges and skips duplicates", async () => {
+  const t = await setup(sample);
+  const file = JSON.stringify({ tubeveil: 1, config: { style: { blurPx: 5 }, filters: [{ pattern: "SPOILER" }, { pattern: "brand new" }] } });
+  await pickFile(t, file);
+  assert.ok(!t.$("import-panel").hidden);
+  assert.match(t.$("import-summary").textContent, /2 filters, 1 not in your list/);
+  t.$("import-merge").click();
+  await tick(SAVE_WAIT);
+  assert.ok(t.$("import-panel").hidden);
+  assert.match(t.$("import-message").textContent, /Added 1 filter \(1 already/);
+  const s = t.stored();
+  assert.equal(s.style.blurPx, 20); // my settings kept
+  assert.equal(s.filters.at(-1).pattern, "brand new");
+  assert.equal(t.rows().length, s.filters.length);
+  t.close();
+});
+
+test("import: replace takes the file's settings and filters", async () => {
+  const t = await setup(sample);
+  await pickFile(t, JSON.stringify({ enabled: true, style: { blurPx: 5, color: "#000000" }, filters: [{ pattern: "only" }] }));
+  t.$("import-replace").click();
+  await tick(SAVE_WAIT);
+  const s = t.stored();
+  assert.equal(s.style.blurPx, 5);
+  assert.deepEqual(s.filters.map((f) => f.pattern), ["only"]);
+  assert.equal(t.$("blurPx").value, "5");
+  t.close();
+});
+
+test("import: bad files and oversized results are refused without changes", async () => {
+  const t = await setup(sample);
+  const sets = t.chrome._sets;
+  await pickFile(t, "{oops");
+  assert.ok(t.$("import-panel").hidden);
+  assert.match(t.$("import-message").textContent, /Couldn't import: .*valid JSON/);
+  const big = { filters: Array.from({ length: 300 }, (_, i) => ({ pattern: "a much longer keyword phrase " + i })) };
+  await pickFile(t, JSON.stringify(big));
+  t.$("import-merge").click();
+  await tick(SAVE_WAIT);
+  assert.match(t.$("import-message").textContent, /too big/);
+  assert.equal(t.chrome._sets, sets);
+  t.$("import-cancel").click();
+  assert.ok(t.$("import-panel").hidden);
+  t.close();
+});

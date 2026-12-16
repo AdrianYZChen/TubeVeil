@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
-const { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH } = require("./helpers/page.js");
+const { fixture, pageBody, pageHtml, searchPageHtml, withNotifications, withEndWall, HOME, SIDEBAR, SEARCH, NOTIFICATION, WALL_TILE } = require("./helpers/page.js");
 const { KEY, fakeChrome } = require("./helpers/chrome.js");
 
 const SCRIPTS = ["matcher.js", "config.js", "selectors.js", "content.js"].map((f) =>
@@ -96,6 +96,27 @@ test("pending style hides unprocessed cards only while enabled", async () => {
   assert.ok(t.doc.documentElement.hasAttribute("data-tv-pending"));
   await t.setConfig(cfg([], { enabled: false }));
   assert.ok(!t.doc.documentElement.hasAttribute("data-tv-pending"));
+  t.close();
+});
+
+test("pending style only targets outermost cards, so nested lockups never stay hidden", async () => {
+  const t = await setup(cfg([]));
+  // The rule's selectors, without the html[data-tv-pending] prefix.
+  const css = t.doc.getElementById("tubeveil-pending").textContent;
+  const selector = css
+    .slice(0, css.indexOf("{"))
+    .split(",\n")
+    .map((s) => s.trim().replace(/^html\[data-tv-pending\] /, ""))
+    .join(", ");
+  // After processing nothing is pending, including the lockup inside the home card.
+  assert.equal(t.doc.querySelectorAll(selector).length, 0);
+  assert.ok(t.doc.querySelector("ytd-rich-item-renderer yt-lockup-view-model:not([data-tv-done])"));
+  // Before processing, exactly the outermost cards are pending.
+  for (const el of t.doc.querySelectorAll("[data-tv-done]")) el.removeAttribute("data-tv-done");
+  const pending = [...t.doc.querySelectorAll(selector)];
+  const outer = t.w.TubeVeil.selectors.findCards(t.doc);
+  assert.equal(pending.length, outer.length);
+  assert.ok(pending.every((el, i) => el === outer[i]));
   t.close();
 });
 
@@ -792,7 +813,7 @@ test("search fixtures: covered video result blocks its links, channel link still
   const t = await setup(cfg([reveal("bad apple", { thumbnail: true, title: true })]), searchPageHtml(), searchUrl("x"));
   const card = t.card(SEARCH.id);
   assert.ok(covered(card));
-  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["thumbnail", "title", "title"]);
+  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["thumbnail", "title", "title", "title"]); // title, snippet, description
   for (const a of card.querySelectorAll('a[href*="/watch?v="]')) assert.ok(click(t.w, a), "blocked: " + (a.id || a.className));
   const channel = card.querySelector('#channel-info ytd-channel-name a[href="/@kasidid2"]');
   assert.ok(!click(t.w, channel), "channel link works");
@@ -894,4 +915,154 @@ test("search result with an AI Summary box: covered with the title, expand butto
   assert.ok(!box2.hasAttribute("data-tv-cover"));
   assert.ok(!click(t2.w, box2.querySelector('button[aria-label="More"]')));
   t2.close();
+});
+
+test("bell menu items are filtered whatever page is behind them, and not counted", async () => {
+  // Search page with search filtering off, searching for the filter's own keyword.
+  const filters = [f("wasted an hour", "reveal")];
+  const t = await setup(
+    cfg(filters, { surfaces: { search: false } }),
+    withNotifications(searchPageHtml()),
+    YT + "/results?search_query=wasted+an+hour"
+  );
+  const item = t.card(NOTIFICATION.id);
+  assert.equal(item.tagName.toLowerCase(), "ytd-notification-renderer");
+  assert.equal(item.getAttribute("data-tv-state"), "covered");
+  assert.equal(item.querySelector(".message").getAttribute("data-tv-cover"), "title");
+  // Opening the video is blocked; the ⋮ menu still works.
+  assert.ok(click(t.w, item.querySelector(".message span")), "message click blocked");
+  assert.ok(!click(t.w, item.querySelector("#menu button")), "menu allowed");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.equal(n.covered, 0);
+  t.close();
+
+  const r = await setup(cfg([f("penguinz0", "remove", { fields: ["channel"] })]), withNotifications(pageHtml()), YT + "/");
+  assert.ok(removed(r.card(NOTIFICATION.id)));
+  r.close();
+});
+
+test("player end wall: tiles covered or removed on the watch page, clicks blocked, not counted", async () => {
+  const t = await setup(cfg([f("dune", "reveal", { style: "solid" }), f("cunk on cinema")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const tile = t.card(WALL_TILE.id);
+  assert.equal(tile.getAttribute("data-tv-area"), "player");
+  assert.equal(tile.getAttribute("data-tv-state"), "covered");
+  assert.equal(tile.querySelector(".ytp-modern-videowall-still-info-title").getAttribute("data-tv-cover"), "title");
+  assert.ok(removed(t.card("Dw49GLn1Zxo")));
+  assert.ok(click(t.w, tile.querySelector(".ytp-modern-videowall-still-info")), "tile click blocked");
+  const n = await t.w.chrome._deliver({ type: "tubeveil:counts" });
+  assert.deepEqual([n.covered, n.removed], [0, 0]);
+  // Follows the Up next switch.
+  await t.setConfig(cfg([f("dune", "reveal")], { surfaces: { upnext: false } }));
+  assert.ok(!tile.hasAttribute("data-tv-state"));
+  t.close();
+});
+
+test("player tiles keep YouTube's own positioning; other cards don't get the marker", async () => {
+  const html = withEndWall(pageHtml()).replace(
+    "<div class=\"ytp-fullscreen-grid-stills-container\">",
+    "<style>.ytp-modern-videowall-still, .ytp-modern-videowall-still-image { position: absolute; }</style><div class=\"ytp-fullscreen-grid-stills-container\">"
+  );
+  const t = await setup(cfg([f("dune", "reveal", { style: "solid" }), f("surrounded", "reveal")]), html, YT + "/watch?v=abc");
+  const tile = t.card(WALL_TILE.id);
+  assert.ok(tile.hasAttribute("data-tv-positioned"));
+  assert.ok(tile.querySelector(".ytp-modern-videowall-still-image").hasAttribute("data-tv-positioned"));
+  assert.ok(!tile.querySelector(".ytp-modern-videowall-still-info-title").hasAttribute("data-tv-positioned"));
+  assert.equal(t.doc.querySelectorAll("ytd-rich-item-renderer [data-tv-positioned], ytd-rich-item-renderer[data-tv-positioned]").length, 0);
+  // Unhide/uncover clears the marker.
+  await t.setConfig(cfg([]));
+  assert.equal(t.doc.querySelectorAll("[data-tv-positioned]").length, 0);
+  t.close();
+});
+
+test("end-screen element and autoplay countdown: covered, positioned by the player, clicks blocked", async () => {
+  const t = await setup(cfg([f("marcos ceifeiro", "reveal", { style: "solid" }), f("aztecross", "remove", { fields: ["channel"] })]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce = t.card("IACptoEoVko");
+  assert.ok(ce.classList.contains("ytp-ce-element"));
+  assert.equal(ce.getAttribute("data-tv-state"), "covered");
+  assert.ok(click(t.w, ce.querySelector(".ytp-ce-video-duration")), "click blocked");
+  assert.ok(removed(t.card("yllmbotPAXA")));
+  t.close();
+});
+
+// A watch page whose player holds the autoplay overlay (counting down or not).
+function autoplayPage(name) {
+  return pageHtml().replace("</body>", "<ytd-player><div id='movie_player'>" + fixture(name) + "</div></ytd-player></body>");
+}
+function countCancels(t) {
+  const button = t.doc.querySelector(".ytp-autonav-endscreen-upnext-cancel-button");
+  const n = { clicks: 0 };
+  button.addEventListener("click", () => n.clicks++);
+  return n;
+}
+
+test("autoplay into a filtered video is cancelled once the countdown starts, once", async () => {
+  const t = await setup(cfg([f("ezra klein", "reveal")]), autoplayPage("endscreen-autonav-hidden.html"), YT + "/watch?v=abc");
+  const n = countCancels(t);
+  assert.equal(t.card("IFFUOrW30rc").getAttribute("data-tv-state"), "covered");
+  assert.equal(n.clicks, 0, "not counting down: nothing to cancel");
+  // The countdown starts: YouTube rewrites the header.
+  const header = t.doc.querySelector(".ytp-autonav-endscreen-upnext-header");
+  header.innerHTML = 'Up next in <span class="ytp-autonav-endscreen-upnext-header-countdown-number">8</span>';
+  await tick();
+  assert.equal(n.clicks, 1);
+  header.querySelector("span").textContent = "7";
+  await tick();
+  assert.equal(n.clicks, 1, "one click per countdown");
+  t.close();
+});
+
+test("autoplay into an unfiltered or unhidden video is left alone", async () => {
+  const t = await setup(cfg([f("something else", "reveal")]), autoplayPage("endscreen-autonav-full.html"), YT + "/watch?v=abc");
+  const n = countCancels(t);
+  t.card("IFFUOrW30rc").querySelector(".ytp-autonav-endscreen-upnext-header-countdown-number").textContent = "7";
+  await tick();
+  assert.equal(n.clicks, 0);
+  t.close();
+
+  const r = await setup(cfg([f("ezra klein", "remove")]), autoplayPage("endscreen-autonav-full.html"), YT + "/watch?v=abc");
+  assert.ok(removed(r.card("IFFUOrW30rc")), "remove filter: cancelled at startup too");
+  r.close();
+});
+
+test("Unhide works when YouTube stacks a transparent link over the label (end-screen element)", async () => {
+  const t = await setup(cfg([f("marcos ceifeiro", "reveal")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce = t.card("IACptoEoVko");
+  const overlay = ce.querySelector("a.ytp-ce-covering-overlay");
+  const label = ce.querySelector(".tv-label");
+  t.doc.elementsFromPoint = () => [overlay, label.firstChild, label, ce, t.doc.body];
+  const ev = new t.w.MouseEvent("click", { bubbles: true, cancelable: true, clientX: 30, clientY: 280 });
+  assert.equal(overlay.dispatchEvent(ev), false, "the link itself never opens");
+  await tick();
+  assert.ok(!ce.hasAttribute("data-tv-state"), "unhidden");
+  // Without a label under the pointer, the overlay click is just blocked.
+  const other = await setup(cfg([f("marcos ceifeiro", "reveal")]), withEndWall(pageHtml()), YT + "/watch?v=abc");
+  const ce2 = other.card("IACptoEoVko");
+  other.doc.elementsFromPoint = () => [ce2.querySelector("a"), ce2, other.doc.body];
+  assert.ok(click(other.w, ce2.querySelector("a")));
+  await tick();
+  assert.equal(ce2.getAttribute("data-tv-state"), "covered");
+  t.close();
+  other.close();
+});
+
+test("search: the artist card's videos don't make an unrelated Remove filter 'too broad'", async () => {
+  const html = searchPageHtml().replace("</div></ytd-item-section-renderer>", fixture("search-official-card.html") + "</div></ytd-item-section-renderer>");
+  const t = await setup(cfg([f("taylor swift - ")]), html, YT + "/results?search_query=pop+music");
+  const artistVideo = t.card("e-ORhEE9VVg"); // "Taylor Swift - Blank Space"
+  assert.ok(removed(artistVideo), "removed, not softened to a cover");
+  t.close();
+});
+
+test("covered playlist: playlist links blocked, channel link works, Unhide works", async () => {
+  const grid = '<ytd-rich-grid-renderer><div id="contents">';
+  const html = pageHtml().replace(grid, grid + fixture("music-playlist.html"));
+  const t = await setup(cfg([f("pop before", "reveal")]), html, YT + "/");
+  const card = t.w.TubeVeil.selectors.cardFor(t.doc.querySelector('a[href*="/playlist?list=RDCLAK5"]'));
+  assert.equal(card.getAttribute("data-tv-state"), "covered");
+  for (const a of card.querySelectorAll('a[href*="/playlist?list="]')) assert.ok(click(t.w, a), "blocked: " + a.textContent.trim());
+  assert.ok(!click(t.w, card.querySelector('a[href="/music"]')), "channel link works");
+  card.querySelector(".tv-label").click();
+  await tick();
+  assert.ok(!card.hasAttribute("data-tv-state"), "unhidden");
+  t.close();
 });

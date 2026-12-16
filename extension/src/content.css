@@ -7,7 +7,9 @@
 }
 
 /* --- Cover --- */
-[data-tv-state="covered"] {
+/* data-tv-positioned: the player already positions this element (end-wall
+   tiles); keep YouTube's value. */
+[data-tv-state="covered"]:not([data-tv-positioned]) {
   position: relative;
 }
 [data-tv-state="covered"] [data-tv-cover] {
@@ -30,8 +32,10 @@
 
 /* Solid: a block of colour over each part. */
 [data-tv-state="covered"] [data-tv-cover-style="solid"] {
-  position: relative !important;
   color: transparent !important;
+}
+[data-tv-state="covered"] [data-tv-cover-style="solid"]:not([data-tv-positioned]) {
+  position: relative !important;
 }
 /* Hide the part's own content so nothing (descenders, overflowing text,
    icons) can peek out past the colour block. ::after belongs to the part
@@ -69,6 +73,12 @@
   text-align: left;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/* In the player, YouTube layers its own elements (e.g. a transparent link
+   over end-screen elements) above 10; the player is its own stacking
+   context, so this stays inside it. */
+[data-tv-area="player"] > .tv-label {
+  z-index: 1000;
 }
 [data-tv-state="covered"]:hover > .tv-label,
 .tv-label:focus-visible {

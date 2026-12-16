@@ -74,8 +74,24 @@
           <tbody id="filter-rows"></tbody>
         </table>
       </div>
+      <p id="undo" class="undo" role="status" hidden><span id="undo-text"></span> <button type="button" id="undo-button" class="link-button">Undo</button></p>
       <p id="empty" class="empty">No filters yet. Add a keyword above.</p>
       <p id="storage-usage" class="usage"></p>
+
+      <div class="backup">
+        <button type="button" id="export" class="secondary">Export to file</button>
+        <button type="button" id="import" class="secondary">Import from file…</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+      <div id="import-panel" class="import-panel" hidden>
+        <p id="import-summary"></p>
+        <div class="import-actions">
+          <button type="button" id="import-merge">Add to my filters</button>
+          <button type="button" id="import-replace" class="secondary">Replace all my settings</button>
+          <button type="button" id="import-cancel" class="secondary">Cancel</button>
+        </div>
+      </div>
+      <p id="import-message" class="import-message" role="status" hidden></p>
 
       <details class="help">
         <summary>How matching works</summary>

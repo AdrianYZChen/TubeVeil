@@ -232,9 +232,10 @@ test("search video result: every part selector finds its node", () => {
   const card = findCards(doc.body)[0];
   const parts = findParts(card);
   assert.deepEqual(parts.thumbnail.map((e) => e.tagName.toLowerCase()), ["ytd-thumbnail"]);
-  assert.equal(parts.title.length, 2);
+  assert.equal(parts.title.length, 3);
   assert.equal(parts.title[0].id, "video-title");
   assert.ok(parts.title[1].classList.contains("metadata-snippet-container"));
+  assert.equal(parts.title[2].id, "description-text"); // empty and hidden here; covered in case it shows
   // Both channel-name copies (one is hidden by YouTube) plus the avatar link.
   assert.deepEqual(parts.channel.map((e) => e.tagName.toLowerCase()).sort(), ["a", "ytd-channel-name", "ytd-channel-name"]);
   assert.equal(parts.channel.find((e) => e.tagName === "A").getAttribute("href"), "/@kasidid2");
@@ -311,4 +312,196 @@ test("search result with an AI Summary box: the box is covered with the title", 
   assert.ok(summary.querySelector('button[aria-label="More"]'), "expand button is inside the covered box");
   const all = Object.values(parts).flat();
   for (const a of all) for (const b of all) if (a !== b) assert.ok(!a.contains(b), "nested parts");
+});
+
+test("fallback: a lockup outside every known card (e.g. a search playlist) is a card", () => {
+  const doc = new JSDOM(
+    "<ytd-search><ytd-item-section-renderer><div id='contents'>" + fixture("sidebar-card.html") + "</div></ytd-item-section-renderer></ytd-search>"
+  ).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].tagName.toLowerCase(), "yt-lockup-view-model");
+  assert.deepEqual(extractVideo(cards[0]), SIDEBAR);
+  const parts = findParts(cards[0]);
+  for (const name of ["thumbnail", "title", "channel", "meta"]) assert.ok(parts[name].length > 0, name);
+});
+
+test("notification (bell) item: id, channel and title from the message; parts", () => {
+  const { NOTIFICATION } = require("./helpers/page.js");
+  const doc = new JSDOM(fixture("notification-item.html")).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 1);
+  assert.deepEqual(extractVideo(cards[0]), NOTIFICATION);
+  const parts = findParts(cards[0]);
+  assert.ok(parts.thumbnail[0].classList.contains("thumbnail-container"));
+  assert.ok(parts.title[0].classList.contains("message"));
+  assert.equal(parts.channel[0].id, "avatar");
+  assert.equal(text(parts.meta[0]), "22 hours ago");
+  // A message without the "Channel uploaded: Title" spans is all title.
+  const msg = cards[0].querySelector(".message");
+  msg.innerHTML = "<span>Premiering now: Big Reveal</span>";
+  assert.deepEqual(extractVideo(cards[0]), { ...NOTIFICATION, title: "Premiering now: Big Reveal", channel: "" });
+});
+
+test("player end wall: 12 tiles, each its own card, with every part", () => {
+  const { WALL_TILE } = require("./helpers/page.js");
+  const doc = new JSDOM(fixture("endscreen-wall.html")).window.document;
+  const cards = findCards(doc.body);
+  assert.equal(cards.length, 12);
+  const videos = cards.map(extractVideo);
+  assert.ok(videos.every((v) => v && v.id && v.title && v.channel && v.area === "player"));
+  const tile = cards.find((c) => extractVideo(c).id === WALL_TILE.id);
+  assert.deepEqual(extractVideo(tile), WALL_TILE);
+  const parts = findParts(tile);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-modern-videowall-still-image"));
+  assert.equal(text(parts.title[0]), WALL_TILE.title);
+  assert.equal(text(parts.channel[0]), "Vanity Fair");
+  assert.equal(text(parts.meta[0]), "1.5M • 1d ago");
+  // Title falls back to the aria-label.
+  parts.title[0].textContent = "";
+  assert.match(extractVideo(tile).title, /^'Dune: Part Three'/);
+});
+
+test("end-screen element (last seconds): id, title, no channel; parts", () => {
+  const doc = new JSDOM(fixture("endscreen-cards.html")).window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "IACptoEoVko",
+    title: "A Resposta do Marcos Ceifeiro + Resposta da Gih Pink e Krisma",
+    channel: "",
+    kind: "video",
+    area: "player",
+  });
+  const parts = findParts(card);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-ce-covering-image"));
+  assert.ok(parts.title[0].classList.contains("ytp-ce-video-title"));
+  assert.equal(parts.channel.length, 0);
+  assert.equal(text(parts.meta[0]), "6:17:14");
+  // A channel end-screen element (no watch link) is not a video.
+  card.querySelector("a").setAttribute("href", "https://www.youtube.com/@someone");
+  assert.equal(extractVideo(card), null);
+});
+
+test("autoplay countdown: id, title, author; parts", () => {
+  const doc = new JSDOM(fixture("endscreen-autonav.html")).window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "yllmbotPAXA",
+    title: "🔴 CRYO PVE TODAY + SILVER PALACE",
+    channel: "Aztecross",
+    kind: "video",
+    area: "player",
+  });
+  const parts = findParts(card);
+  assert.ok(parts.thumbnail[0].classList.contains("ytp-autonav-endscreen-upnext-thumbnail"));
+  assert.equal(text(parts.title[0]), "🔴 CRYO PVE TODAY + SILVER PALACE");
+  assert.deepEqual(parts.channel.map(text), ["Aztecross", "Aztecross • 1.5K watching"]);
+  assert.equal(text(parts.meta[0]), "1.5K watching");
+  // The "Up next in 2" header stays visible.
+  const all = Object.values(parts).flat();
+  assert.ok(!all.some((el) => el.contains(card.querySelector(".ytp-autonav-endscreen-upnext-header"))));
+});
+
+test("autoplay: the Cancel button is found only while the countdown runs", () => {
+  const { autoplayCancelFor } = require("../extension/src/selectors.js");
+  const full = new JSDOM(fixture("endscreen-autonav-full.html")).window.document;
+  const [card] = findCards(full.body);
+  assert.equal(extractVideo(card).id, "IFFUOrW30rc");
+  assert.equal(autoplayCancelFor(card).getAttribute("aria-label"), "Cancel autoplay");
+  const hidden = new JSDOM(fixture("endscreen-autonav-hidden.html")).window.document;
+  assert.equal(autoplayCancelFor(findCards(hidden.body)[0]), null);
+  // Other cards never have one.
+  assert.equal(autoplayCancelFor(findCards(new JSDOM(fixture("endscreen-cards.html")).window.document.body)[0]), null);
+});
+
+// Search survey (2026-12-16): one fixture per search block.
+function searchCards(name) {
+  const doc = new JSDOM("<ytd-search><div id='contents'>" + fixture(name) + "</div></ytd-search>").window.document;
+  return findCards(doc.body);
+}
+
+test("search film result: title, channel; synopsis covered with the title, details as meta", () => {
+  const [card, ...rest] = searchCards("search-movie.html");
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), { id: "herRuccntNE", title: "Inception", channel: "YouTube Movies & TV", kind: "video" });
+  const parts = findParts(card);
+  assert.ok(parts.title.some((el) => el.id === "description-text"), "synopsis");
+  assert.deepEqual(parts.meta.map(text), ["Fantasy • 2020", "Actors: Ken Watanabe, Cillian Murphy, Tom Hardy Director: Christopher Nolan"]);
+  assert.ok(parts.thumbnail.length && parts.channel.length);
+});
+
+test("search shelves of grid videos (Top news, an artist's videos), incl. a Short", () => {
+  for (const [name, n] of [["search-shelf-news-1.html", 6], ["search-shelf-news-2.html", 6], ["search-shelf-musician.html", 5]]) {
+    const cards = searchCards(name);
+    assert.equal(cards.length, n, name);
+    for (const card of cards) {
+      const v = extractVideo(card);
+      assert.ok(v && v.id && v.title && v.channel, name);
+      const parts = findParts(card);
+      for (const p of ["thumbnail", "title", "channel", "meta"]) assert.ok(parts[p].length, name + " " + p);
+    }
+  }
+  const short = searchCards("search-shelf-news-1.html").map(extractVideo).find((v) => v.kind === "short");
+  assert.deepEqual(short, {
+    id: "4HgPcDoXxtA",
+    title: "Maureen's Theory About Taylor Swift's Pregnancy Rumors... Relating to Blake Lively and Vanity Fair",
+    channel: "Megyn Kelly",
+    kind: "short",
+  });
+});
+
+test("search blocks already covered by existing cards: Mix, artist card, Latest from, video series", () => {
+  const mix = searchCards("search-mix.html");
+  assert.equal(mix.length, 1);
+  assert.equal(extractVideo(mix[0]).title, "Mix • Lofi hip hop");
+  const artist = searchCards("search-official-card.html");
+  assert.equal(artist.length, 11);
+  assert.ok(artist.every((c) => c.tagName.toLowerCase() === "yt-lockup-view-model" && extractVideo(c)));
+  assert.ok(artist.every((c) => c.closest("yt-official-card-view-model")));
+  for (const name of ["search-shelf-latest-from.html", "search-video-series.html"]) {
+    const cards = searchCards(name);
+    assert.ok(cards.length >= 1 && cards.every((c) => c.tagName.toLowerCase() === "ytd-video-renderer" && extractVideo(c)), name);
+  }
+});
+
+test("sponsored search results are skipped", () => {
+  const cards = searchCards("search-sponsored.html");
+  assert.equal(cards.length, 1);
+  assert.equal(extractVideo(cards[0]), null);
+});
+
+test("search result with one-line description snippets: every snippet line is covered with the title", () => {
+  for (const name of ["search-video-series.html", "search-shelf-latest-from.html"]) {
+    for (const card of searchCards(name)) {
+      const lines = [...card.querySelectorAll(".metadata-snippet-container-one-line")];
+      const title = findParts(card).title;
+      for (const line of lines) assert.ok(title.includes(line), name + ": snippet line covered");
+      const desc = card.querySelector("#description-text");
+      if (desc) assert.ok(title.includes(desc), name + ": description text covered");
+    }
+  }
+  assert.equal(searchCards("search-shelf-latest-from.html").flatMap((c) => [...c.querySelectorAll(".metadata-snippet-container-one-line")]).length, 3);
+});
+
+test("playlist with no watch link (music playlist on a Home shelf): id list:ID, title, channel; parts", () => {
+  const { itemIdFromHref, playlistIdFromHref } = require("../extension/src/selectors.js");
+  const doc = new JSDOM("<ytd-rich-grid-renderer>" + fixture("music-playlist.html") + "</ytd-rich-grid-renderer>").window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "list:RDCLAK5uy_kkkZR6KAV5kBSqDCeaBb_pDDhA83VGFwg",
+    title: "Pop Before It Breaks",
+    channel: "YouTube Music",
+    kind: "playlist",
+  });
+  const parts = findParts(card);
+  assert.deepEqual(parts.thumbnail.map((e) => e.tagName.toLowerCase()), ["yt-collection-thumbnail-view-model"]);
+  assert.equal(text(parts.title[0]), "Pop Before It Breaks");
+  assert.deepEqual(parts.channel.map(text), ["YouTube Music"]);
+  assert.ok(parts.meta.some((e) => /View full playlist/.test(text(e))));
+  assert.equal(playlistIdFromHref("/watch?v=abc"), null);
+  assert.equal(itemIdFromHref("/playlist?list=PL1&index=2"), "list:PL1");
+  assert.equal(itemIdFromHref("/watch?v=abc&list=PL1"), "abc");
 });

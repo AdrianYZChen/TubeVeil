@@ -73,4 +73,42 @@ const SEARCH = {
   kind: "video",
 };
 
-module.exports = { fixture, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };
+// The bell menu, as YouTube puts it in ytd-popup-container (outside the page).
+function withNotifications(html) {
+  return html.replace(
+    "</body>",
+    "<ytd-popup-container><ytd-multi-page-menu-renderer><div id='sections'><yt-multi-page-menu-section-renderer><div id='items'>" +
+      fixture("notification-item.html") +
+      "</div></yt-multi-page-menu-section-renderer></div></ytd-multi-page-menu-renderer></ytd-popup-container></body>"
+  );
+}
+
+const NOTIFICATION = {
+  id: "UnfOkH4nALI",
+  title: "Wasted an Hour and a Half on This",
+  channel: "penguinz0",
+  kind: "video",
+  area: "notifications",
+};
+
+// The video player's end wall (12 tiles), inside a player like on /watch.
+function withEndWall(html) {
+  return html.replace(
+    "</body>",
+    "<ytd-player><div id='movie_player' class='html5-video-player'>" +
+      fixture("endscreen-wall.html") +
+      "<div class='ytp-ce-element-container'>" + fixture("endscreen-cards.html") + "</div>" +
+      "<div class='ytp-autonav-endscreen'>" + fixture("endscreen-autonav.html") + "</div>" +
+      "</div></ytd-player></body>"
+  );
+}
+
+const WALL_TILE = {
+  id: "fb32-VpqBUg",
+  title: "'Dune: Part Three' Cast Test How Well They Know Each Other | Vanity Fair",
+  channel: "Vanity Fair",
+  kind: "video",
+  area: "player",
+};
+
+module.exports = { fixture, withNotifications, NOTIFICATION, withEndWall, WALL_TILE, pageBody, pageHtml, searchPageHtml, HOME, SIDEBAR, SEARCH };

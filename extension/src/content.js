@@ -5,6 +5,9 @@
 //   card  data-tv-done   processed (clears the pending/hidden state)
 //   card  data-tv-key    "id|title|channel" last evaluated, to detect recycling
 //   card  data-tv-state  "removed" | "covered"
+//   card  data-tv-area   "notifications" | "player": not one of the page's lists
+//   card/part data-tv-positioned  player only: YouTube already positions it,
+//                        so our CSS leaves its `position` alone
 //   part  data-tv-cover        "thumbnail" | "title" | "channel" | "meta"
 //   part  data-tv-cover-style  "blur" | "solid" (per filter; solid wins on overlap)
 //   html  data-tv-pending, data-tv-no-preview, --tv-* variables
@@ -73,9 +76,11 @@
     el.textContent = css;
     html.appendChild(el);
   }
+  // Outermost cards only: a nested card root (e.g. the lockup inside a home
+  // grid item) is never processed itself, so it must not wait for data-tv-done.
   addStyle(
     "tubeveil-pending",
-    S.CARD_ROOTS.map((s) => "html[data-tv-pending] " + s + ":not([data-tv-done])").join(",\n") +
+    S.CARD_ROOTS.map((s) => "html[data-tv-pending] " + s + ":not([data-tv-done])" + S.OUTER_CARD_SUFFIX).join(",\n") +
       " { visibility: hidden !important; }"
   );
   addStyle(
@@ -204,7 +209,7 @@
     for (const card of S.findCards(document)) {
       if (!inView(card) || card.closest(SIDE_PANEL_SELECTOR)) continue;
       const v = S.extractVideo(card);
-      if (v && activeFor(v)) videos.push(v);
+      if (v && !v.area && activeFor(v)) videos.push(v);
     }
     if (videos.length < BROAD_MIN_RESULTS) return false;
     let added = false;
@@ -224,8 +229,13 @@
   function surfaceOn(surface) {
     return surface === "other" || state.cfg.surfaces[surface] !== false;
   }
+  // Cards outside the page's lists: bell menu items are always filtered (like
+  // "other" pages); player end-wall tiles follow the Up next switch. Neither
+  // gets search pausing.
   function activeFor(video) {
-    if (!surfaceOn(state.surface)) return false;
+    const area = video && video.area;
+    const surface = area === "player" ? "upnext" : area ? "other" : state.surface;
+    if (!surfaceOn(surface)) return false;
     return !(video && video.kind === "short" && !state.cfg.surfaces.shorts);
   }
 
@@ -244,21 +254,38 @@
         // our label: re-assert the cover (idempotent, no-op when intact).
         const last = results.get(card);
         if (last && last.result.action === "cover") applyCover(card, last.result, last.id);
+        if (last) stopAutoplay(card, last.id);
         return;
       }
       card.setAttribute("data-tv-key", key);
+      if (video && video.area && card.getAttribute("data-tv-area") !== video.area) {
+        card.setAttribute("data-tv-area", video.area);
+      }
 
       const result =
         video && activeFor(video) && !sessionUnhidden.has(video.id)
-          ? M.evaluate(video, state.compiled, state.search)
+          ? M.evaluate(video, state.compiled, video.area ? null : state.search)
           : NONE;
       applyResult(card, result, video && video.id);
+      if (result.action !== "none") stopAutoplay(card, video.id);
     } catch (e) {
       clearEffects(card);
       console.warn("[TubeVeil] could not process a card", e);
     } finally {
       card.setAttribute("data-tv-done", "");
     }
+  }
+
+  // Autoplay into a filtered video: press the player's own Cancel while the
+  // countdown runs (once per countdown; the header loses its number then).
+  let lastCancel = { id: null, at: 0 };
+  function stopAutoplay(card, id) {
+    const button = S.autoplayCancelFor(card);
+    if (!button) return;
+    const now = Date.now();
+    if (lastCancel.id === id && now - lastCancel.at < 2000) return;
+    lastCancel = { id, at: now };
+    button.click();
   }
 
   function applyResult(card, result, id) {
@@ -274,8 +301,19 @@
     results.set(card, { result, id });
   }
 
+  // The player lays out its own tiles: there our CSS must not override an
+  // element's `position`. Checked before our attributes apply our rules.
+  function notePosition(card, el) {
+    if (card.getAttribute("data-tv-area") !== "player") return;
+    const p = getComputedStyle(el).position;
+    if (p && p !== "static") el.setAttribute("data-tv-positioned", "");
+  }
+
   function applyCover(card, result, id) {
-    if (card.getAttribute("data-tv-state") !== "covered") card.setAttribute("data-tv-state", "covered");
+    if (card.getAttribute("data-tv-state") !== "covered") {
+      notePosition(card, card);
+      card.setAttribute("data-tv-state", "covered");
+    }
 
     const found = S.findParts(card);
     const wanted = new Set();
@@ -283,6 +321,7 @@
       if (!result.parts[name]) continue;
       for (const el of found[name]) {
         wanted.add(el);
+        if (!el.hasAttribute("data-tv-cover")) notePosition(card, el);
         if (el.getAttribute("data-tv-cover") !== name) el.setAttribute("data-tv-cover", name);
         const look = result.styles[name] || "blur";
         if (el.getAttribute("data-tv-cover-style") !== look) el.setAttribute("data-tv-cover-style", look);
@@ -335,10 +374,12 @@
   function uncover(el) {
     el.removeAttribute("data-tv-cover");
     el.removeAttribute("data-tv-cover-style");
+    el.removeAttribute("data-tv-positioned");
   }
 
   function clearEffects(card) {
     card.removeAttribute("data-tv-state");
+    card.removeAttribute("data-tv-positioned");
     for (const el of card.querySelectorAll("[data-tv-cover]")) uncover(el);
     const label = labelOf(card);
     if (label) label.remove();
@@ -385,7 +426,7 @@
     if (!card) return null;
     if (inPreview) return card;
     const last = results.get(card);
-    return last && S.videoIdFromHref(link.getAttribute("href")) === last.id ? card : null;
+    return last && S.itemIdFromHref(link.getAttribute("href")) === last.id ? card : null;
   }
 
   // -> { card, blocked } for an event target. `blocked` = the event would
@@ -405,10 +446,23 @@
   // --- 7. Clicks on covered cards. Capture on window runs before YouTube's
   // handlers. The label unhides; other controls that don't open the video
   // (channel link, avatar, ⋮ menu) keep working; everything else is blocked.
+  // A label stacked under something else in its card (e.g. the transparent
+  // link YouTube lays over end-screen elements): still the label's click.
+  // Hidden labels have pointer-events: none, so elementsFromPoint skips them.
+  function labelUnder(t, e) {
+    const card = S.cardFor(t);
+    if (!isCovered(card) || typeof document.elementsFromPoint !== "function" || typeof e.clientX !== "number") return null;
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const label = el.closest && el.closest("." + LABEL_CLASS);
+      if (label) return S.cardFor(label) === card ? label : null;
+    }
+    return null;
+  }
+
   function onClick(e) {
     const t = e.target;
     if (!t || t.nodeType !== 1) return;
-    const label = t.closest("." + LABEL_CLASS);
+    const label = t.closest("." + LABEL_CLASS) || labelUnder(t, e);
     if (label) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -508,7 +562,7 @@
   function counts() {
     const n = { covered: 0, removed: 0 };
     for (const card of document.querySelectorAll("[data-tv-state]")) {
-      if (!inView(card)) continue;
+      if (!inView(card) || card.hasAttribute("data-tv-area")) continue; // bell menu, player: not the page's lists
       const s = card.getAttribute("data-tv-state");
       if (s === "covered") n.covered++;
       else if (s === "removed") n.removed++;

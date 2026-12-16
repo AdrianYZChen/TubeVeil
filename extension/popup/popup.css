@@ -5,7 +5,9 @@
   --muted: #64646e;
   --line: #e2e2e6;
   --tile: #f6f6f7;
-  --accent: #c62828;
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51): switches, sliders, borders */
+  --accent-strong: #d6002b; /* behind white text (5.4:1) */
+  --accent-text: #d6002b; /* accent-coloured text on light backgrounds */
   --focus: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
@@ -15,7 +17,9 @@
     --muted: #a0a0aa;
     --line: #2e2e33;
     --tile: #141416;
-    --accent: #ef5350;
+    --accent: #ff0033;
+    --accent-strong: #d6002b;
+    --accent-text: #ff5c77; /* on dark backgrounds */
     --focus: #6aa0ff;
   }
 }
@@ -79,9 +83,22 @@ button.primary {
   border: 0;
   border-radius: 8px;
   padding: 8px 12px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
 }
+button.secondary {
+  width: 100%;
+  margin-top: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: var(--tile);
+  color: inherit;
+}
+button.secondary[hidden] { display: none; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Switch-styled checkbox (same as the options page) */

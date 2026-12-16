@@ -5,7 +5,9 @@
   --text: #18181b;
   --muted: #64646e;
   --line: #e2e2e6;
-  --accent: #c62828;
+  --accent: #ff0033; /* main colour, rgb(255, 0, 51): switches, sliders, borders */
+  --accent-strong: #d6002b; /* behind white text (5.4:1) */
+  --accent-text: #d6002b; /* accent-coloured text on light backgrounds */
   --accent-soft: #fdecec;
   --ok: #1b7f3b;
   --error: #c62828;
@@ -21,7 +23,9 @@
     --text: #ececef;
     --muted: #a0a0aa;
     --line: #2e2e33;
-    --accent: #ef5350;
+    --accent: #ff0033;
+    --accent-strong: #d6002b;
+    --accent-text: #ff5c77; /* on dark backgrounds */
     --accent-soft: #3a1e1e;
     --ok: #4cc26e;
     --error: #ff6b66;
@@ -101,7 +105,7 @@ button {
   border-radius: 8px;
   border: 1px solid transparent;
   padding: 6px 14px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
   font-weight: 600;
 }
@@ -229,8 +233,8 @@ code {
   font-size: 13px;
 }
 .pill.none { background: var(--bg); border: 1px solid var(--line); }
-.pill.cover { background: var(--accent-soft); color: var(--accent); }
-.pill.remove { background: var(--accent); color: #fff; }
+.pill.cover { background: var(--accent-soft); color: var(--accent-text); }
+.pill.remove { background: var(--accent-strong); color: #fff; }
 .detail { font-size: 13px; }
 .detail.warn { color: var(--error); }
 
@@ -246,3 +250,41 @@ code {
 @media (max-width: 720px) {
   .test-inputs { grid-template-columns: 1fr; }
 }
+
+/* Secondary and link-style buttons */
+button.secondary {
+  background: transparent;
+  color: inherit;
+  border-color: var(--line);
+}
+button.secondary:hover { border-color: var(--accent); }
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+/* "Deleted x · Undo" */
+.undo {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* Export / import */
+.backup { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.import-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.import-panel p { margin: 0 0 8px; }
+.import-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.import-message { margin: 8px 0 0; }
+.import-message.error { color: var(--error); }
+.import-message.ok { color: var(--muted); }
