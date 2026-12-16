@@ -813,7 +813,7 @@ test("search fixtures: covered video result blocks its links, channel link still
   const t = await setup(cfg([reveal("bad apple", { thumbnail: true, title: true })]), searchPageHtml(), searchUrl("x"));
   const card = t.card(SEARCH.id);
   assert.ok(covered(card));
-  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["thumbnail", "title", "title"]);
+  assert.deepEqual(coverMap(card).map((x) => x[1]).sort(), ["thumbnail", "title", "title", "title"]); // title, snippet, description
   for (const a of card.querySelectorAll('a[href*="/watch?v="]')) assert.ok(click(t.w, a), "blocked: " + (a.id || a.className));
   const channel = card.querySelector('#channel-info ytd-channel-name a[href="/@kasidid2"]');
   assert.ok(!click(t.w, channel), "channel link works");

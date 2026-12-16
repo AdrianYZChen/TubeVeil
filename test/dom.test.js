@@ -232,9 +232,10 @@ test("search video result: every part selector finds its node", () => {
   const card = findCards(doc.body)[0];
   const parts = findParts(card);
   assert.deepEqual(parts.thumbnail.map((e) => e.tagName.toLowerCase()), ["ytd-thumbnail"]);
-  assert.equal(parts.title.length, 2);
+  assert.equal(parts.title.length, 3);
   assert.equal(parts.title[0].id, "video-title");
   assert.ok(parts.title[1].classList.contains("metadata-snippet-container"));
+  assert.equal(parts.title[2].id, "description-text"); // empty and hidden here; covered in case it shows
   // Both channel-name copies (one is hidden by YouTube) plus the avatar link.
   assert.deepEqual(parts.channel.map((e) => e.tagName.toLowerCase()).sort(), ["a", "ytd-channel-name", "ytd-channel-name"]);
   assert.equal(parts.channel.find((e) => e.tagName === "A").getAttribute("href"), "/@kasidid2");
@@ -469,4 +470,17 @@ test("sponsored search results are skipped", () => {
   const cards = searchCards("search-sponsored.html");
   assert.equal(cards.length, 1);
   assert.equal(extractVideo(cards[0]), null);
+});
+
+test("search result with one-line description snippets: every snippet line is covered with the title", () => {
+  for (const name of ["search-video-series.html", "search-shelf-latest-from.html"]) {
+    for (const card of searchCards(name)) {
+      const lines = [...card.querySelectorAll(".metadata-snippet-container-one-line")];
+      const title = findParts(card).title;
+      for (const line of lines) assert.ok(title.includes(line), name + ": snippet line covered");
+      const desc = card.querySelector("#description-text");
+      if (desc) assert.ok(title.includes(desc), name + ": description text covered");
+    }
+  }
+  assert.equal(searchCards("search-shelf-latest-from.html").flatMap((c) => [...c.querySelectorAll(".metadata-snippet-container-one-line")]).length, 3);
 });

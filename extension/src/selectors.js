@@ -110,7 +110,12 @@
       "yt-lockup-metadata-view-model h3",
       "ytm-shorts-lockup-view-model h3", // Shorts
       "#video-title", // SEARCH (and LEGACY)
-      "ytd-video-renderer .metadata-snippet-container", // SEARCH: description snippet, can spoil like the title
+      // SEARCH: description snippets, which can spoil like the title. One
+      // block (search-video.html), or one line each for "From the video
+      // description" and "Automatic captions" (search-video-series.html).
+      "ytd-video-renderer .metadata-snippet-container",
+      "ytd-video-renderer .metadata-snippet-container-one-line",
+      "ytd-video-renderer #description-text",
       "ytd-video-renderer ytd-expandable-metadata-renderer", // SEARCH: "✦ Summary" box (AI summary), incl. its expand button
       "ytd-movie-renderer #description-text", // SEARCH film: synopsis
       WATCH_CARD_HEADER + " ytd-channel-name", // the film's name
