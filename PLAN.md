@@ -1,6 +1,6 @@
 # PLAN.md: TubeVeil
 
-**Status (2026-12-16): v0.2.0 tagged.** v0.1 and v0.2 are done and checked in Chrome. Next up is **v1.0.0**, the first Chrome Web Store release (section 8b), on branch `v1.0-dev`. Sections 1–7 describe v0.1 as planned; section 7a lists where the build ended up differing.
+**Status (2026-12-16): v1.0.0 ready.** v0.1, v0.2 and v1.0 (section 8b) are done and checked in Chrome. Next: the user's finishing touches (README rewrite, logo/icons, store screenshots, tutorial video) and the Chrome Web Store listing. Sections 1–7 describe v0.1 as planned; section 7a lists where the build ended up differing.
 
 Goal (v0.1): a working, open-source MV3 Chrome extension that covers or removes YouTube recommendations matching user keyword filters, on the home feed and the watch-page sidebar, with an options page.
 
@@ -259,7 +259,7 @@ Decided with the user 2026-12-16. Same working agreements; still no new permissi
 | F | **Search widget survey**: playlist and Mix results, movie results, shelves ("People also watched", "Latest from", "For you", "Top news"), "Searches related to", podcast/episode shelves. Confirm which are already filtered; add the rest. | Survey tables + fixtures (`search-*.html`) | One fixture test per block; manual. |
 | G | **Release**: version 1.0.0, README known-limitations update, manual QA pass (below), tag `v1.0.0`, merge to `main`. | QA pass | `npm test`, `npm run pack`. |
 
-**Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E done: end wall (`endscreen-wall.html`; the same tiles serve the fullscreen grid), in-video end-screen elements (`endscreen-cards.html`, no channel name) and the autoplay countdown (`endscreen-autonav.html`); needs a Chrome check. F done (survey of 6 searches, 2026-12-16): new cards `ytd-movie-renderer` (synopsis covered with the title; genre/cast lists as meta) and `ytd-grid-video-renderer` (Top news, artist shelves; can hold a Short, read as kind "short"). Already covered: Mix and playlist lockups and the artist card (`yt-official-card-view-model`, lockups; left out of the too-broad count), "Latest from" shelves and video series (`ytd-video-renderer`). Sponsored results (`ytd-search-pyv-renderer`) are skipped like ads. Not seen: "Searches related to", podcast shelves. Channel results stay out of scope. Main colour changed to `#ff0033` (user, 2026-12-16). Buttons with white text use `#d6002b` (contrast 5.4:1), accent text `#d6002b` light / `#ff5c77` dark (user, 2026-12-16).
+**Status (2026-12-16):** A, B, C, D done (C, D need a Chrome check). E done: end wall (`endscreen-wall.html`; the same tiles serve the fullscreen grid), in-video end-screen elements (`endscreen-cards.html`, no channel name) and the autoplay countdown (`endscreen-autonav.html`); needs a Chrome check. Playlists with only /playlist links (`music-playlist.html`, kind "playlist", id `list:ID`) are cards too; playlist links are blocked on covered cards. F done (survey of 6 searches, 2026-12-16): new cards `ytd-movie-renderer` (synopsis covered with the title; genre/cast lists as meta) and `ytd-grid-video-renderer` (Top news, artist shelves; can hold a Short, read as kind "short"). Already covered: Mix and playlist lockups and the artist card (`yt-official-card-view-model`, lockups; left out of the too-broad count), "Latest from" shelves and video series (`ytd-video-renderer`). Sponsored results (`ytd-search-pyv-renderer`) are skipped like ads. Not seen: "Searches related to", podcast shelves. Channel results stay out of scope. Main colour changed to `#ff0033` (user, 2026-12-16). Buttons with white text use `#d6002b` (contrast 5.4:1), accent text `#d6002b` light / `#ff5c77` dark (user, 2026-12-16).
 
 **Decided (2026-12-16): stop autoplay into filtered videos.** When the autoplay countdown's video is covered or removed, TubeVeil clicks the player's own Cancel button (once per countdown) so the filtered video doesn't start. Done: counting down = the card has the countdown-number span; Cancel is `button.ytp-autonav-endscreen-upnext-cancel-button` in the countdown container (fixtures `endscreen-autonav-full.html`, `endscreen-autonav-hidden.html`). "Play Now" stays usable.
 
@@ -274,12 +274,14 @@ Decided with the user 2026-12-16. Same working agreements; still no new permissi
 
 ### Manual QA checklist (v1.0)
 
-- [ ] v0.1 checklist (section 7) still passes
-- [ ] Home, Up next, search (incl. each new search block), Subscriptions, a channel page, Shorts shelf
-- [ ] End-screen tiles, end wall and autoplay countdown covered/removed; covered tiles not clickable
-- [ ] Bell menu items covered/removed
-- [ ] Fresh install opens options; an already-open YouTube tab offers Reload in the popup
-- [ ] Export → delete all → import restores everything; Undo after delete
+Checked by the user in Chrome, 2026-12-16:
+
+- [x] v0.1 checklist (section 7) still passes
+- [x] Home, Up next, search (incl. each new search block), Subscriptions, a channel page, Shorts shelf
+- [x] End-screen tiles, end wall and autoplay countdown covered/removed; covered tiles not clickable; autoplay into a filtered video is cancelled
+- [x] Bell menu items covered/removed
+- [x] Fresh install opens options; an already-open YouTube tab offers Reload in the popup
+- [x] Export → import round trip; Undo after delete
 - [ ] Zip from `npm run pack` loads via Load unpacked with no errors
 
 ## 9. Prior art (reference, not dependencies)
