@@ -484,3 +484,24 @@ test("search result with one-line description snippets: every snippet line is co
   }
   assert.equal(searchCards("search-shelf-latest-from.html").flatMap((c) => [...c.querySelectorAll(".metadata-snippet-container-one-line")]).length, 3);
 });
+
+test("playlist with no watch link (music playlist on a Home shelf): id list:ID, title, channel; parts", () => {
+  const { itemIdFromHref, playlistIdFromHref } = require("../extension/src/selectors.js");
+  const doc = new JSDOM("<ytd-rich-grid-renderer>" + fixture("music-playlist.html") + "</ytd-rich-grid-renderer>").window.document;
+  const [card, ...rest] = findCards(doc.body);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(extractVideo(card), {
+    id: "list:RDCLAK5uy_kkkZR6KAV5kBSqDCeaBb_pDDhA83VGFwg",
+    title: "Pop Before It Breaks",
+    channel: "YouTube Music",
+    kind: "playlist",
+  });
+  const parts = findParts(card);
+  assert.deepEqual(parts.thumbnail.map((e) => e.tagName.toLowerCase()), ["yt-collection-thumbnail-view-model"]);
+  assert.equal(text(parts.title[0]), "Pop Before It Breaks");
+  assert.deepEqual(parts.channel.map(text), ["YouTube Music"]);
+  assert.ok(parts.meta.some((e) => /View full playlist/.test(text(e))));
+  assert.equal(playlistIdFromHref("/watch?v=abc"), null);
+  assert.equal(itemIdFromHref("/playlist?list=PL1&index=2"), "list:PL1");
+  assert.equal(itemIdFromHref("/watch?v=abc&list=PL1"), "abc");
+});

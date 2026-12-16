@@ -1052,3 +1052,17 @@ test("search: the artist card's videos don't make an unrelated Remove filter 'to
   assert.ok(removed(artistVideo), "removed, not softened to a cover");
   t.close();
 });
+
+test("covered playlist: playlist links blocked, channel link works, Unhide works", async () => {
+  const grid = '<ytd-rich-grid-renderer><div id="contents">';
+  const html = pageHtml().replace(grid, grid + fixture("music-playlist.html"));
+  const t = await setup(cfg([f("pop before", "reveal")]), html, YT + "/");
+  const card = t.w.TubeVeil.selectors.cardFor(t.doc.querySelector('a[href*="/playlist?list=RDCLAK5"]'));
+  assert.equal(card.getAttribute("data-tv-state"), "covered");
+  for (const a of card.querySelectorAll('a[href*="/playlist?list="]')) assert.ok(click(t.w, a), "blocked: " + a.textContent.trim());
+  assert.ok(!click(t.w, card.querySelector('a[href="/music"]')), "channel link works");
+  card.querySelector(".tv-label").click();
+  await tick();
+  assert.ok(!card.hasAttribute("data-tv-state"), "unhidden");
+  t.close();
+});

@@ -426,7 +426,7 @@
     if (!card) return null;
     if (inPreview) return card;
     const last = results.get(card);
-    return last && S.videoIdFromHref(link.getAttribute("href")) === last.id ? card : null;
+    return last && S.itemIdFromHref(link.getAttribute("href")) === last.id ? card : null;
   }
 
   // -> { card, blocked } for an event target. `blocked` = the event would

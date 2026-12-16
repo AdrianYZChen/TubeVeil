@@ -97,6 +97,7 @@
   // card's film name is a ytd-channel-name, but it is the title).
   const PARTS = {
     thumbnail: [
+      "yt-collection-thumbnail-view-model", // playlist: the stacked thumbnail (music-playlist.html)
       "yt-thumbnail-view-model",
       "ytd-thumbnail", // SEARCH (and LEGACY)
       WATCH_CARD_HERO + " #hero-image",
@@ -171,10 +172,13 @@
 
   const WATCH_LINK = 'a[href*="/watch?v="]';
   const SHORTS_LINK = 'a[href*="/shorts/"]';
+  // Playlists that link to /playlist?list=ID only, with no watch link
+  // (music-playlist.html: a YouTube Music playlist on a Home shelf).
+  const PLAYLIST_LINK = 'a[href*="/playlist?list="]';
   // Any element with a watch address (the watch card hero is a <div href>).
   const ANY_WATCH_HREF = '[href*="/watch?v="]';
-  // Any link that opens a video (blocked on covered cards).
-  const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK;
+  // Any link that opens a video or playlist (blocked on covered cards).
+  const VIDEO_LINK = WATCH_LINK + ", " + SHORTS_LINK + ", " + PLAYLIST_LINK;
   // Cards that are never videos, even if a watch link appears inside them.
   // Sponsored search results (ytd-search-pyv-renderer, search-sponsored.html)
   // wrap a lockup, which would otherwise be a card.
@@ -185,7 +189,11 @@
   const HOVER_PREVIEW = ["ytd-video-preview", "#inline-preview-player"];
   // Controls on a covered card that stay usable: channel link, avatar, ⋮ menu.
   // Everything else on a covered card (anything that opens the video) is blocked.
-  const SAFE_CONTROLS = ["button", '[role="button"]', 'a[href]:not([href*="/watch?v="]):not([href*="/shorts/"])'];
+  const SAFE_CONTROLS = [
+    "button",
+    '[role="button"]',
+    'a[href]:not([href*="/watch?v="]):not([href*="/shorts/"]):not([href*="/playlist?list="])',
+  ];
   // Buttons that play the video, so never safe on a covered card.
   const PLAY_CONTROLS = ["ytd-call-to-action-button-renderer"];
   // Cards that aren't search results proper; left out of the too-broad count:
@@ -281,6 +289,22 @@
     }
   }
 
+  // "list:ID" from a /playlist?list=ID link, else null.
+  function playlistIdFromHref(href) {
+    try {
+      const url = new URL(href, "https://www.youtube.com");
+      const list = url.pathname === "/playlist" ? url.searchParams.get("list") : null;
+      return list ? "list:" + list : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // What a link opens: a video id, "list:ID" for a playlist, or null.
+  function itemIdFromHref(href) {
+    return videoIdFromHref(href) || playlistIdFromHref(href);
+  }
+
   // A Shorts shelf item -> { id, title, channel: "", kind: "short" } or null.
   function extractShort(card) {
     const lockup = card.querySelector(SHORTS_LOCKUP);
@@ -340,8 +364,9 @@
     return { id, title, channel: cleanText(channelNode && channelNode.textContent), kind: "video", area: "player" };
   }
 
-  // -> { id, title, channel, kind: "video" | "short", area? }, or null for
-  // non-videos (ads, posts, playlists). `area` is set for cards that don't
+  // -> { id, title, channel, kind: "video" | "short" | "playlist", area? },
+  // or null for anything else (ads, posts, channels). A playlist's id is
+  // "list:ID". `area` is set for cards that don't
   // belong to the page's lists ("notifications": the bell menu; "player": the
   // video player's end wall).
   function extractVideo(card) {
@@ -357,12 +382,17 @@
     if (!id) {
       const short = extractShort(card);
       if (short) return short;
-      // A Short in an ordinary card (e.g. a "Top news" shelf item): read it
-      // like a video, but it counts as a Short.
+      // A Short in an ordinary card (e.g. a "Top news" shelf item), or a
+      // playlist with no watch link: read like a video.
       link = card.querySelector(SHORTS_LINK);
       id = link && videoIdFromHref(link.getAttribute("href"));
-      if (!id) return null;
       kind = "short";
+      if (!id) {
+        link = card.querySelector(PLAYLIST_LINK);
+        id = link && playlistIdFromHref(link.getAttribute("href"));
+        kind = "playlist";
+      }
+      if (!id) return null;
     }
 
     const titleNode = first(card, TEXT_SOURCES.title);
@@ -425,6 +455,8 @@
     findCards,
     cardFor,
     videoIdFromHref,
+    playlistIdFromHref,
+    itemIdFromHref,
     extractVideo,
     findParts,
     autoplayCancelFor,
